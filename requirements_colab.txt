@@ -1,0 +1,10 @@
+# Dependensi Training UinsaGPT di Google Colab (GPU T4)
+transformers>=4.44.0
+datasets>=2.19.0
+accelerate>=0.30.0
+sentencepiece>=0.2.0
+protobuf>=4.25.0
+rouge-score>=0.1.2
+matplotlib>=3.8.0
+numpy>=1.26.0
+scikit-learn>=1.4.0

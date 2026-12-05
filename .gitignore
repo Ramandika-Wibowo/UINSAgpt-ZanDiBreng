@@ -1,0 +1,34 @@
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Python caches & bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Jupyter / Colab checkpoints
+.ipynb_checkpoints/
+
+# Model weights & large archives (melebihi batas 100 MB GitHub; unduh/latih via Colab)
+uinsagpt_model.zip
+*.zip
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+pytorch_model*.bin
+training_args.bin
+models/uinsagpt_model/*
+!models/uinsagpt_model/.gitkeep
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
