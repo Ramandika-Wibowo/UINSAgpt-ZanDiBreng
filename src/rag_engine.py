@@ -94,6 +94,74 @@ def _has_finetuned_model(model_dir: Path) -> bool:
     return any(model_dir.glob("*.safetensors")) or any(model_dir.glob("*.bin"))
 
 
+_GREETING_RE = re.compile(
+    r"^(?:halo|hai|hello|hi|assalamu'?alaikum|salam|selamat\s+(?:pagi|siang|sore|malam)|permisi|p)\b[\s!.,?]*$",
+    re.IGNORECASE,
+)
+_THANKS_RE = re.compile(
+    r"^(?:terima\s*kasih|makasih|thanks|thank\s+you|syukron|oke\s+makasih|ok\s+terima\s*kasih)\b[\s!.,?]*$",
+    re.IGNORECASE,
+)
+_IDENTITY_RE = re.compile(
+    r"^(?:siapa\s+kamu|kamu\s+siapa|kamu\s+bisa\s+apa|apa\s+itu\s+uinsagpt|perkenalkan\s+dirimu)\b[\s!.,?]*$",
+    re.IGNORECASE,
+)
+_FOLLOWUP_RE = re.compile(
+    r"\b(?:kalau|lalu|terus|trus|bagaimana\s+dengan|gimana\s+dengan|di\s+sana|di\s+situ|tersebut|alamatnya|prodinya|lokasinya|biayanya|syaratnya|kontaknya)\b",
+    re.IGNORECASE,
+)
+
+
+def _handle_chitchat(question: str) -> str | None:
+    """Menangani sapaan, ucapan terima kasih, dan pertanyaan identitas secara natural."""
+    q = question.strip()
+    if _GREETING_RE.match(q):
+        return (
+            "Halo! Saya **UinsaGPT**, asisten informasi Universitas Islam Negeri Sunan Ampel (UINSA) Surabaya. "
+            "Saya siap membantu menjawab pertanyaan seputar pimpinan & profil UINSA, alamat Kampus 1 Ahmad Yani "
+            "dan Kampus 2 Gunung Anyar, daftar fakultas & program studi, jalur PMB, sistem UKT, beasiswa, "
+            "layanan digital (MyUINSA/SIAKAD/SINAU/Digilib/Tarisa), fasilitas kampus, serta UKM/UKK. "
+            "Ada yang ingin Anda tanyakan?"
+        )
+    if _THANKS_RE.match(q):
+        return "Sama-sama! Silakan tanyakan lagi kapan saja jika ada informasi lain seputar UINSA Surabaya yang ingin Anda ketahui."
+    if _IDENTITY_RE.match(q):
+        return (
+            "Saya **UinsaGPT**, chatbot tanya-jawab berbasis **Fine-Tuned IndoT5-base** dan **Hybrid RAG (FAISS + BM25)** "
+            "yang dirancang khusus untuk membantu menjawab informasi resmi seputar **UINSA Surabaya** secara akurat "
+            "berdasarkan dokumen referensi."
+        )
+    return None
+
+
+def _enrich_followup_query(
+    question: str,
+    chat_history: list[dict[str, Any]] | None,
+) -> str:
+    """Memperkaya pertanyaan lanjutan yang singkat/ambigu dengan topik pertanyaan user sebelumnya."""
+    if not chat_history:
+        return question
+    words = question.split()
+    if len(words) > 7 and not _FOLLOWUP_RE.search(question):
+        return question
+
+    if not (_FOLLOWUP_RE.search(question) or len(words) <= 3):
+        return question
+
+    prev_user_msgs = [
+        m.get("content", "").strip()
+        for m in chat_history
+        if m.get("role") == "user" and m.get("content", "").strip() != question.strip()
+    ]
+    if not prev_user_msgs:
+        return question
+
+    last_user_q = prev_user_msgs[-1]
+    if _handle_chitchat(last_user_q) is not None:
+        return question
+    return f"{last_user_q} {question}"
+
+
 def _clean_generated_answer(text: str) -> str:
     """Merapikan artefak spasi dan tanda baca hasil decode tokenizer IndoT5."""
     cleaned = re.sub(r"\s+", " ", text or "").strip()
@@ -410,7 +478,7 @@ class UinsaGPTEngine:
         self,
         question: str,
         context_text: str,
-        max_new_tokens: int = 192,
+        max_new_tokens: int = 224,
         max_input_length: int = 768,
     ) -> str:
         """Menghasilkan jawaban secara deterministik (do_sample=False) dari konteks gabungan."""
@@ -502,8 +570,14 @@ class UinsaGPTEngine:
             "karena model fine-tuned IndoT5 belum dimuat.)_"
         )
 
-    def ask(self, question: str, top_k: int = 3) -> dict[str, Any]:
-        """Pipeline lengkap RAG: retrieve top-k konteks lalu hasilkan jawaban + sumber."""
+    def ask(
+        self,
+        question: str,
+        top_k: int = 3,
+        chat_history: list[dict[str, Any]] | None = None,
+        min_faiss_only_score: float = 0.83,
+    ) -> dict[str, Any]:
+        """Pipeline lengkap RAG: sapaan natural, follow-up retrieval, Hybrid RRF, dan IndoT5."""
         cleaned_question = clean_text(question)
         if not cleaned_question:
             return {
@@ -513,7 +587,17 @@ class UinsaGPTEngine:
                 "retriever_mode": self.retriever_mode,
             }
 
-        sources = self.retrieve(cleaned_question, top_k=top_k)
+        chitchat_reply = _handle_chitchat(cleaned_question)
+        if chitchat_reply is not None:
+            return {
+                "answer": chitchat_reply,
+                "sources": [],
+                "is_mock_mode": self.is_mock_mode,
+                "retriever_mode": self.retriever_mode,
+            }
+
+        retrieval_query = _enrich_followup_query(cleaned_question, chat_history)
+        sources = self.retrieve(retrieval_query, top_k=top_k)
         if not sources:
             return {
                 "answer": NO_INFO_RESPONSE,
@@ -522,12 +606,27 @@ class UinsaGPTEngine:
                 "retriever_mode": self.retriever_mode,
             }
 
+        # Guard anti-halusinasi: jika tidak ada kecocokan leksikal BM25 sama sekali
+        # dan skor semantik FAISS sangat rendah, hentikan sebelum memanggil model generatif.
+        has_bm25_hit = any(src.get("bm25_score") is not None for src in sources)
+        max_faiss = max(
+            (src["faiss_score"] for src in sources if src.get("faiss_score") is not None),
+            default=None,
+        )
+        if not has_bm25_hit and max_faiss is not None and max_faiss < min_faiss_only_score:
+            return {
+                "answer": NO_INFO_RESPONSE,
+                "sources": [],
+                "is_mock_mode": self.is_mock_mode,
+                "retriever_mode": self.retriever_mode,
+            }
+
         if self.is_mock_mode:
-            answer = self._generate_mock_answer(cleaned_question, sources)
+            answer = self._generate_mock_answer(retrieval_query, sources)
         else:
             combined_context = "\n\n".join(src["text"] for src in sources)
             answer = self.generate_from_context(
-                question=cleaned_question,
+                question=retrieval_query,
                 context_text=combined_context,
             )
 

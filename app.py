@@ -128,9 +128,9 @@ def main() -> None:
     if not st.session_state.messages:
         st.markdown("**Contoh pertanyaan cepat:**")
         sample_questions = [
-            "Di mana alamat Kampus 2 Gunung Anyar UINSA?",
+            "Siapa Rektor UINSA periode 2026–2030?",
             "Apa saja prodi di FST dan FEBI UINSA?",
-            "Berapa tarif sewa asrama Ma'had per bulan?",
+            "Bagaimana cara bayar UKT & daftar beasiswa UINSA?",
         ]
         cols = st.columns(len(sample_questions))
         for col, sample_q in zip(cols, sample_questions):
@@ -158,7 +158,11 @@ def main() -> None:
 
         with st.chat_message("assistant"):
             with st.spinner("Menelusuri dokumen UINSA dan menyusun jawaban..."):
-                result = engine.ask(question=prompt, top_k=top_k)
+                result = engine.ask(
+                    question=prompt,
+                    top_k=top_k,
+                    chat_history=st.session_state.messages[:-1],
+                )
 
             st.markdown(result["answer"])
             _render_sources_expander(result["sources"])

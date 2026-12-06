@@ -58,6 +58,20 @@ UINSA_ABBREVIATIONS: dict[str, str] = {
     "BSA": "Bahasa dan Sastra Arab",
     "SPI": "Sejarah Peradaban Islam",
     "Mazawa": "Manajemen Zakat dan Wakaf",
+    "PMB": "Penerimaan Mahasiswa Baru",
+    "PPID": "Pejabat Pengelola Informasi dan Dokumentasi",
+    "PUSBIS": "Pusat Pengembangan Bisnis",
+    "Digilib": "Digital Library Perpustakaan Digital",
+    "UKM": "Unit Kegiatan Mahasiswa",
+    "UKK": "Unit Kegiatan Khusus",
+    "UPTQ": "Unit Pengembangan Tahfidzul Qur'an",
+    "IQMA": "Ikatan Qori' Qori'ah Mahasiswa",
+    "UKPI": "Unit Kegiatan Pengembangan Intelektual",
+    "PSM": "Paduan Suara Mahasiswa",
+    "UKOR": "Unit Kegiatan Olahraga",
+    "Menwa": "Resimen Mahasiswa",
+    "CBT": "Computer Based Test",
+    "UTBK": "Ujian Tulis Berbasis Komputer",
 }
 
 # Variasi penulisan lokasi kampus & nama institusi menuju bentuk seragam.
@@ -275,15 +289,16 @@ def tokenize_for_bm25(text: str, remove_stopwords: bool = True) -> list[str]:
 
 
 def chunk_text(text: str, chunk_size: int = 250, overlap: int = 50) -> list[str]:
-    """Memecah teks menjadi potongan berbasis jumlah kata dengan overlap.
+    """Memecah teks menjadi potongan berbasis jumlah kata dengan overlap yang sadar paragraf.
 
-    Struktur paragraf dan baris baru dipertahankan di dalam tiap chunk agar
-    keterbacaan konteks di UI dan ekstraksi kalimat tetap rapi.
+    Algoritma mengelompokkan paragraf utuh hingga mendekati `chunk_size` (~250 kata)
+    agar judul bagian/fakultas tidak terpotong di tengah kalimat, sambil mempertahankan
+    tumpang tindih sekitar `overlap` (~50 kata) antar potongan berurutan.
 
     Args:
         text: Teks sumber.
         chunk_size: Target jumlah kata per chunk (default 250 kata).
-        overlap: Jumlah kata tumpang tindih antar chunk berurutan (default 50 kata).
+        overlap: Target jumlah kata tumpang tindih antar chunk berurutan (default 50 kata).
     """
     if chunk_size <= 0:
         raise ValueError("chunk_size harus lebih besar dari 0.")
@@ -291,24 +306,82 @@ def chunk_text(text: str, chunk_size: int = 250, overlap: int = 50) -> list[str]
         raise ValueError("overlap harus berada pada rentang [0, chunk_size - 1].")
 
     cleaned = clean_text(text)
-    word_matches = list(re.finditer(r"\S+", cleaned))
-    if not word_matches:
+    if not cleaned:
         return []
-    if len(word_matches) <= chunk_size:
+
+    total_words = len(cleaned.split())
+    if total_words <= chunk_size:
         return [cleaned]
 
-    chunks: list[str] = []
-    step = chunk_size - overlap
-    start = 0
-    total_words = len(word_matches)
-    while start < total_words:
-        end = min(start + chunk_size, total_words)
-        char_start = word_matches[start].start()
-        char_end = word_matches[end - 1].end()
-        chunks.append(cleaned[char_start:char_end].strip())
-        if end == total_words:
-            break
-        start += step
+    paragraphs = [p.strip() for p in re.split(r"\n{2,}", cleaned) if p.strip()]
+    if len(paragraphs) <= 1:
+        # Fallback sliding window untuk teks tanpa pemisah paragraf
+        word_matches = list(re.finditer(r"\S+", cleaned))
+        chunks: list[str] = []
+        step = chunk_size - overlap
+        start = 0
+        n_words = len(word_matches)
+        while start < n_words:
+            end = min(start + chunk_size, n_words)
+            chunks.append(cleaned[word_matches[start].start() : word_matches[end - 1].end()].strip())
+            if end == n_words:
+                break
+            start += step
+        return chunks
+
+    chunks = []
+    current_paras: list[str] = []
+    current_words = 0
+
+    for para in paragraphs:
+        para_words = len(para.split())
+
+        # Jika satu paragraf sangat panjang (> chunk_size), pecah secara terpisah
+        if para_words > chunk_size:
+            if current_paras:
+                chunks.append("\n\n".join(current_paras))
+                current_paras = []
+                current_words = 0
+            word_matches = list(re.finditer(r"\S+", para))
+            step = chunk_size - overlap
+            start = 0
+            while start < len(word_matches):
+                end = min(start + chunk_size, len(word_matches))
+                chunks.append(para[word_matches[start].start() : word_matches[end - 1].end()].strip())
+                if end == len(word_matches):
+                    break
+                start += step
+            continue
+
+        if current_paras and (current_words + para_words > chunk_size):
+            chunks.append("\n\n".join(current_paras))
+
+            # Ambil paragraf penutup sebagai overlap (~overlap kata) bila memungkinkan
+            overlap_paras: list[str] = []
+            overlap_words = 0
+            for prev_p in reversed(current_paras):
+                w = len(prev_p.split())
+                if overlap_paras and overlap_words + w > overlap + 40:
+                    break
+                overlap_paras.insert(0, prev_p)
+                overlap_words += w
+                if overlap_words >= overlap:
+                    break
+
+            # Pastikan paragraf baru tidak membuat chunk overlap melebihi batas keras
+            while overlap_paras and (overlap_words + para_words > chunk_size):
+                removed = overlap_paras.pop(0)
+                overlap_words -= len(removed.split())
+
+            current_paras = overlap_paras + [para]
+            current_words = overlap_words + para_words
+        else:
+            current_paras.append(para)
+            current_words += para_words
+
+    if current_paras:
+        chunks.append("\n\n".join(current_paras))
+
     return chunks
 
 
