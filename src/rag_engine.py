@@ -173,9 +173,10 @@ def _clean_generated_answer(text: str) -> str:
     # Hapus tanda baca berulang seperti ',,,,,,' atau '((('
     cleaned = re.sub(r"([,;:])(?:\s*\1)+", r"\1", cleaned)
     cleaned = re.sub(r"\(\s*\(", "(", cleaned)
-    # Hapus spasi sebelum tanda baca akhir/pemisah dan rapikan spasi setelahnya
+    # Hapus spasi sebelum tanda baca akhir/pemisah dan rapikan spasi setelahnya (jaga https://)
     cleaned = re.sub(r"\s+([.,;:!?])", r"\1", cleaned)
-    cleaned = re.sub(r"([,;:])([^\s\d.,;:!?)\"'])", r"\1 \2", cleaned)
+    cleaned = re.sub(r"([,;])([^\s\d.,;:!?)\"'])", r"\1 \2", cleaned)
+    cleaned = re.sub(r":(?!//)([^\s\d.,;:!?)\"'])", r": \1", cleaned)
     # Bersihkan sisa karakter pembuka/penutup rusak di tepi string
     cleaned = cleaned.lstrip(" ,;:-.")
     cleaned = re.sub(r"[\s,;:\-(]+$", "", cleaned).strip()
