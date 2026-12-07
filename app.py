@@ -87,8 +87,8 @@ def main() -> None:
             st.warning("**Mock Mode (Simulasi Lokal)**")
             st.caption(status["status_reason"])
         else:
-            st.success(f"**Active Fine-Tuned Model** ({status['device'].upper()})")
-            st.caption("Model `IndoT5-base` hasil fine-tuning siap melakukan inferensi.")
+            st.success(f"**Active Fine-Tuned Model v3** ({status['device'].upper()})")
+            st.caption("Model `IndoT5-base` v3 (data tervalidasi Desember 2026) siap melakukan inferensi.")
 
         retriever_labels = {
             "hybrid_rrf": "Hybrid Search (FAISS + BM25 RRF)",
@@ -128,9 +128,9 @@ def main() -> None:
     if not st.session_state.messages:
         st.markdown("**Contoh pertanyaan cepat:**")
         sample_questions = [
-            "Siapa Rektor UINSA periode 2026–2030?",
-            "Apa saja prodi di FST dan FEBI UINSA?",
-            "Bagaimana cara bayar UKT & daftar beasiswa UINSA?",
+            "Siapa Rektor & Wakil Rektor UINSA periode 2026–2030?",
+            "Apa saja prodi S1 dan S2 terbaru di FST UINSA?",
+            "Bagaimana cara bayar UKT lewat Tarisa dan apakah ada IPI/SPI?",
         ]
         cols = st.columns(len(sample_questions))
         for col, sample_q in zip(cols, sample_questions):

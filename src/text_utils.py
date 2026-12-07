@@ -72,9 +72,26 @@ UINSA_ABBREVIATIONS: dict[str, str] = {
     "Menwa": "Resimen Mahasiswa",
     "CBT": "Computer Based Test",
     "UTBK": "Ujian Tulis Berbasis Komputer",
+    "PSDAL": "Pengelolaan Sumberdaya Alam dan Lingkungan",
+    "PPG": "Pendidikan Profesi Guru",
+    "HTN": "Hukum Tata Negara",
+    "MD": "Manajemen Dakwah",
+    "EPIT": "TOEFL UINSA",
+    "ALaT": "TOAFL Umum",
+    "BJS": "Bank Jatim Syariah",
+    "BSI": "Bank Syariah Indonesia",
+    "BTN": "Bank Tabungan Negara",
+    "SEMA": "Senat Mahasiswa",
+    "DEMA": "Dewan Eksekutif Mahasiswa",
+    "HMJ": "Himpunan Mahasiswa Jurusan",
+    "HMPS": "Himpunan Mahasiswa Program Studi",
+    "PBAK": "Pengenalan Budaya Akademik dan Kemahasiswaan",
+    "UPZ": "Unit Pengumpul Zakat",
+    "VA": "Virtual Account",
+    "IPI": "Iuran Pengembangan Institusi",
 }
 
-# Variasi penulisan lokasi kampus & nama institusi menuju bentuk seragam.
+# Variasi penulisan lokasi kampus, sinonim istilah tanya, & nama institusi menuju bentuk seragam.
 _CAMPUS_VARIANT_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bKampus\s+(?:1\s+)?A\.?\s*Yani\b", re.IGNORECASE), "Kampus 1 Ahmad Yani"),
     (re.compile(r"\bKampus\s+Ayani\b", re.IGNORECASE), "Kampus 1 Ahmad Yani"),
@@ -83,6 +100,13 @@ _CAMPUS_VARIANT_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bKampus\s+(?:2\s+)?Gn\.?\s*Anyar\b", re.IGNORECASE), "Kampus 2 Gunung Anyar"),
     (re.compile(r"\bGn\.?\s*Anyar\b", re.IGNORECASE), "Gunung Anyar"),
     (re.compile(r"\bUIN\s+Sunan\s+Ampel(?:\s+Surabaya)?\b", re.IGNORECASE), "UINSA"),
+    (re.compile(r"\b(?:WR|Wakil\s+Rektor)\s*(?:1|I)\b", re.IGNORECASE), "Wakil Rektor I"),
+    (re.compile(r"\b(?:WR|Wakil\s+Rektor)\s*(?:2|II)\b", re.IGNORECASE), "Wakil Rektor II"),
+    (re.compile(r"\b(?:WR|Wakil\s+Rektor)\s*(?:3|III)\b", re.IGNORECASE), "Wakil Rektor III"),
+    (re.compile(r"\b(?:prodi|jurusan)\b", re.IGNORECASE), "program studi"),
+    (re.compile(r"\balamatnya\b", re.IGNORECASE), "alamat beralamat"),
+    (re.compile(r"\bbayar\b", re.IGNORECASE), "pembayaran bayar"),
+    (re.compile(r"\bmahad\b", re.IGNORECASE), "Ma'had"),
 ]
 
 # Stopword minimal bahasa Indonesia untuk meningkatkan presisi pencocokan leksikal BM25.
@@ -328,6 +352,49 @@ def chunk_text(text: str, chunk_size: int = 250, overlap: int = 50) -> list[str]
                 break
             start += step
         return chunks
+
+    # Mode sadar-seksi bernomor (mis. "1. Fakultas...", "2. Sejarah..."):
+    # Setiap seksi utuh dipertahankan sebagai chunk fokus agar tidak mencampur topik/fakultas.
+    section_re = re.compile(r"^\d+\.\s+\S")
+    numbered_indices = [i for i, p in enumerate(paragraphs) if section_re.match(p)]
+    if len(numbered_indices) >= 2:
+        sections: list[str] = []
+        intro_paras: list[str] = []
+        cur_sec: list[str] = []
+        for idx, para in enumerate(paragraphs):
+            if idx < numbered_indices[0]:
+                # Lewati baris judul kapital semua yang sangat pendek (< 18 kata)
+                if len(para.split()) >= 18:
+                    intro_paras.append(para)
+                continue
+            if section_re.match(para):
+                if cur_sec:
+                    sections.append("\n\n".join(cur_sec))
+                cur_sec = [para]
+            else:
+                cur_sec.append(para)
+        if cur_sec:
+            sections.append("\n\n".join(cur_sec))
+
+        raw_sections = (["\n\n".join(intro_paras)] if intro_paras else []) + sections
+        section_chunks: list[str] = []
+        for sec in raw_sections:
+            if len(sec.split()) <= chunk_size:
+                section_chunks.append(sec)
+            else:
+                word_matches = list(re.finditer(r"\S+", sec))
+                step = chunk_size - overlap
+                start = 0
+                while start < len(word_matches):
+                    end = min(start + chunk_size, len(word_matches))
+                    section_chunks.append(
+                        sec[word_matches[start].start() : word_matches[end - 1].end()].strip()
+                    )
+                    if end == len(word_matches):
+                        break
+                    start += step
+        if section_chunks:
+            return section_chunks
 
     chunks = []
     current_paras: list[str] = []

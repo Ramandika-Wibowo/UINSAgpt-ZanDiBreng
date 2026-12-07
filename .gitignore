@@ -25,6 +25,9 @@ pytorch_model*.bin
 training_args.bin
 models/uinsagpt_model/*
 !models/uinsagpt_model/.gitkeep
+Dari Drive 2/
+dari drive/
+Model baru 3/model/
 
 # OS & IDE files
 .DS_Store

@@ -120,7 +120,7 @@ def _handle_chitchat(question: str) -> str | None:
             "Halo! Saya **UinsaGPT**, asisten informasi Universitas Islam Negeri Sunan Ampel (UINSA) Surabaya. "
             "Saya siap membantu menjawab pertanyaan seputar pimpinan & profil UINSA, alamat Kampus 1 Ahmad Yani "
             "dan Kampus 2 Gunung Anyar, daftar fakultas & program studi, jalur PMB, sistem UKT, beasiswa, "
-            "layanan digital (MyUINSA/SIAKAD/SINAU/Digilib/Tarisa), fasilitas kampus, serta UKM/UKK. "
+            "layanan digital (MyUINSA/SIAKAD/Digilib/Tarisa), P2B, perpustakaan, fasilitas kampus, Ma'had, serta UKM/UKK. "
             "Ada yang ingin Anda tanyakan?"
         )
     if _THANKS_RE.match(q):
@@ -186,6 +186,151 @@ def _clean_generated_answer(text: str) -> str:
     if cleaned.rstrip(". ").lower() == NO_INFO_RESPONSE.rstrip(". ").lower():
         return NO_INFO_RESPONSE
     return cleaned
+
+
+_MONETARY_Q_RE = re.compile(
+    r"\b(?:tarif|nominal|rupiah|biaya\s+(?:formulir|kuliah\s+ukt)|harga|denda|uang\s+saku|"
+    r"sewa\s+(?:kamar|asrama)|menginap\s+per\s+malam|golongan\s+\d+)\b",
+    re.IGNORECASE,
+)
+_CURRENCY_CTX_RE = re.compile(r"\b(?:rp\.?\s*\d|rupiah|\d+[.,]\d{3})\b", re.IGNORECASE)
+
+# Istilah atribut spesifik yang bila ditanyakan WAJIB muncul eksplisit di dalam konteks referensi
+_REQUIRED_ATTRIBUTE_PATTERNS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
+    (re.compile(r"\bdekan\b", re.IGNORECASE), ("dekan",)),
+    (re.compile(r"\bdekanat\b", re.IGNORECASE), ("dekanat",)),
+    (re.compile(r"\b(?:kaprodi|ketua\s+pro(?:gram\s+)?studi)\b", re.IGNORECASE), ("ketua program studi",)),
+    (re.compile(r"\bdirektur\s+pascasarjana\b", re.IGNORECASE), ("direktur",)),
+    (re.compile(r"\bkepala\s+perpustakaan\b", re.IGNORECASE), ("kepala perpustakaan",)),
+    (re.compile(r"\btoefl\b", re.IGNORECASE), ("toefl", "epit")),
+    (re.compile(r"\btoafl\b", re.IGNORECASE), ("toafl", "alat")),
+    (re.compile(r"\bskor\s+minimal\b", re.IGNORECASE), ("skor minimal",)),
+    (re.compile(r"\bpassing\s+grade\b", re.IGNORECASE), ("passing grade",)),
+    (re.compile(r"\bkuota\b", re.IGNORECASE), ("kuota",)),
+    (re.compile(r"\bdaya\s+tampung\b", re.IGNORECASE), ("daya tampung", "kuota")),
+    (re.compile(r"\bpengumuman\b", re.IGNORECASE), ("pengumuman",)),
+    (re.compile(r"\bwisuda\b", re.IGNORECASE), ("wisuda",)),
+    (re.compile(r"\bpassword\b", re.IGNORECASE), ("password",)),
+    (re.compile(r"\bjam\s+(?:buka|tutup|operasional|layanan)\b", re.IGNORECASE), ("jam", "pukul", "buka", "wib")),
+    (re.compile(r"\bjadwal\s+pertandingan\b", re.IGNORECASE), ("pertandingan",)),
+    (re.compile(r"\btiket\s+(?:pesawat|kereta)\b", re.IGNORECASE), ("tiket",)),
+)
+
+# Entitas jangkar: jika ditanyakan eksplisit, minimal salah satu padanannya wajib ada di konteks
+_ANCHOR_ENTITY_GROUPS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
+    (re.compile(r"\bdigilib\b", re.IGNORECASE), ("digilib", "perpustakaan digital")),
+    (re.compile(r"\bmyuinsa\b", re.IGNORECASE), ("myuinsa", "my.uinsa.ac.id")),
+    (re.compile(r"\bsinau\b", re.IGNORECASE), ("sinau", "e-learning")),
+    (re.compile(r"\bsiakad\b", re.IGNORECASE), ("siakad", "sistem informasi akademik")),
+    (re.compile(r"\btarisa\b", re.IGNORECASE), ("tarisa", "tarisa.uinsa.ac.id")),
+    (re.compile(r"\b(?:ukt|uang\s+kuliah\s+tunggal)\b", re.IGNORECASE), ("ukt", "uang kuliah tunggal", "tarisa")),
+    (re.compile(r"\bppid\b", re.IGNORECASE), ("ppid",)),
+    (re.compile(r"\bgreensa\b", re.IGNORECASE), ("greensa",)),
+    (re.compile(r"\bulul\s+albab\b", re.IGNORECASE), ("ulul albab",)),
+    (re.compile(r"\bklinik\s+pratama\b", re.IGNORECASE), ("klinik pratama",)),
+    (re.compile(r"\b(?:p2b|pusat\s+pengembangan\s+bahasa)\b", re.IGNORECASE), ("p2b", "pusat pengembangan bahasa")),
+    (re.compile(r"\bepit\b", re.IGNORECASE), ("epit", "toefl")),
+    (re.compile(r"\bALaT\b"), ("alat", "toafl")),
+    (re.compile(r"\bpsdal\b", re.IGNORECASE), ("psdal", "pengelolaan sumberdaya alam")),
+    (re.compile(r"\bma'?had\b", re.IGNORECASE), ("ma'had", "mahad", "berasrama")),
+    (re.compile(r"\bupz\b", re.IGNORECASE), ("upz", "unit pengumpul zakat")),
+    (re.compile(r"\bpbak\b", re.IGNORECASE), ("pbak", "pengenalan budaya akademik")),
+    (re.compile(r"\blp2m\b", re.IGNORECASE), ("lp2m", "penelitian dan pengabdian")),
+    (re.compile(r"\bwakil\s+rektor\b", re.IGNORECASE), ("wakil rektor",)),
+    (re.compile(r"\b(?:fst|fakultas\s+sains\s+dan\s+teknologi)\b", re.IGNORECASE), ("fst", "sains dan teknologi")),
+    (re.compile(r"\b(?:febi|fakultas\s+ekonomi\s+dan\s+bisnis\s+islam)\b", re.IGNORECASE), ("febi", "ekonomi dan bisnis islam")),
+    (re.compile(r"\b(?:fk|fakultas\s+kedokteran)\b", re.IGNORECASE), ("fk", "kedokteran")),
+    (re.compile(r"\b(?:fpk|fakultas\s+psikologi\s+dan\s+kesehatan)\b", re.IGNORECASE), ("fpk", "psikologi dan kesehatan")),
+    (re.compile(r"\b(?:fisip|fakultas\s+ilmu\s+sosial\s+dan\s+ilmu\s+politik)\b", re.IGNORECASE), ("fisip", "ilmu sosial dan ilmu politik")),
+    (re.compile(r"\b(?:fah|fakultas\s+adab\s+dan\s+humaniora)\b", re.IGNORECASE), ("fah", "adab dan humaniora")),
+    (re.compile(r"\b(?:fsh|fakultas\s+syariah\s+dan\s+hukum)\b", re.IGNORECASE), ("fsh", "syariah dan hukum")),
+    (re.compile(r"\b(?:ftik|fakultas\s+tarbiyah)\b", re.IGNORECASE), ("ftik", "tarbiyah")),
+    (re.compile(r"\b(?:fuf|fakultas\s+ushuluddin)\b", re.IGNORECASE), ("fuf", "ushuluddin")),
+    (re.compile(r"\b(?:fdk|fakultas\s+dakwah)\b", re.IGNORECASE), ("fdk", "dakwah dan komunikasi")),
+)
+
+
+_BARE_PRONOUN_FOLLOWUP_RE = re.compile(
+    r"\b(?:di\s+sana|di\s+situ|tersebut|alamatnya|prodinya|lokasinya|biayanya|syaratnya|kontaknya)\b",
+    re.IGNORECASE,
+)
+
+
+def _normalize_question_for_generation(question: str) -> str:
+    """Menyeragamkan singkatan informal (mis. 'wr 1') agar cocok dengan pola prompt IndoT5."""
+    q = question.strip()
+    q = re.sub(r"\b(?:wr|wakil\s+rektor)\s*(?:1|i)\b", "Wakil Rektor I", q, flags=re.IGNORECASE)
+    q = re.sub(r"\b(?:wr|wakil\s+rektor)\s*(?:2|ii)\b", "Wakil Rektor II", q, flags=re.IGNORECASE)
+    q = re.sub(r"\b(?:wr|wakil\s+rektor)\s*(?:3|iii)\b", "Wakil Rektor III", q, flags=re.IGNORECASE)
+    q = re.sub(r"^(?:kalau|lalu|terus|trus)\s+", "", q, flags=re.IGNORECASE)
+    return q.strip() or question.strip()
+
+
+def _is_grounded_in_context(
+    question: str,
+    context_text: str,
+    source_chunks: list[str] | None = None,
+) -> bool:
+    """Memverifikasi apakah entitas & atribut yang ditanyakan benar-benar didukung oleh konteks."""
+    ctx_lower = context_text.lower()
+
+    # 1. Pertanyaan menanyakan nominal/tarif/harga spesifik namun konteks (atau chunk entitas terkait)
+    #    tidak memuat angka mata uang
+    if _MONETARY_Q_RE.search(question):
+        if not _CURRENCY_CTX_RE.search(context_text):
+            return False
+        if source_chunks:
+            matched_ent_chunks = []
+            for ent_pat, synonyms in _ANCHOR_ENTITY_GROUPS:
+                if ent_pat.search(question):
+                    matched_ent_chunks.extend(
+                        ch for ch in source_chunks if any(s in ch.lower() for s in synonyms)
+                    )
+            if matched_ent_chunks and not any(_CURRENCY_CTX_RE.search(ch) for ch in matched_ent_chunks):
+                return False
+
+    # 2. Pertanyaan menanyakan atribut/jabatan spesifik yang tidak tercantum pada konteks
+    for pat, required_terms in _REQUIRED_ATTRIBUTE_PATTERNS:
+        if pat.search(question) and not any(term in ctx_lower for term in required_terms):
+            return False
+
+    # 3. Entitas jangkar yang ditanyakan eksplisit wajib hadir pada konteks
+    for ent_pat, synonyms in _ANCHOR_ENTITY_GROUPS:
+        if ent_pat.search(question):
+            if not any(syn in ctx_lower for syn in synonyms):
+                return False
+
+    # 4. Pastikan ada irisan token konten antara pertanyaan dan konteks
+    q_toks = set(tokenize_for_bm25(question))
+    c_toks = set(tokenize_for_bm25(context_text))
+    if q_toks and not (q_toks & c_toks):
+        return False
+
+    return True
+
+
+def _verify_generated_answer(question: str, context_text: str, answer: str) -> str:
+    """Menyaring jawaban yang sekadar mengulang pertanyaan (echo) atau mengarang nominal rupiah."""
+    if not answer or answer == NO_INFO_RESPONSE:
+        return NO_INFO_RESPONSE
+
+    low = answer.lower().strip()
+    # Echo prompt/pertanyaan
+    if low.startswith(("konteks:", "pertanyaan:")) or answer.endswith("?"):
+        return NO_INFO_RESPONSE
+
+    q_toks = set(re.findall(r"[a-z0-9]+", question.lower()))
+    a_toks = set(re.findall(r"[a-z0-9]+", low))
+    if q_toks and a_toks:
+        jaccard = len(q_toks & a_toks) / len(q_toks | a_toks)
+        if jaccard >= 0.85:
+            return NO_INFO_RESPONSE
+
+    # Tolak angka nominal rupiah karangan yang tidak muncul di konteks referensi
+    if _CURRENCY_CTX_RE.search(answer) and not _CURRENCY_CTX_RE.search(context_text):
+        return NO_INFO_RESPONSE
+
+    return answer
 
 
 class UinsaGPTEngine:
@@ -441,7 +586,8 @@ class UinsaGPTEngine:
             if idx in faiss_ranks:
                 rrf_score += 1.0 / (self.rrf_k + faiss_ranks[idx])
             if idx in bm25_ranks:
-                rrf_score += 1.0 / (self.rrf_k + bm25_ranks[idx])
+                # Bobot BM25 sedikit lebih tinggi agar istilah tepat (prodi, alamat, nama pejabat) diutamakan
+                rrf_score += 1.25 / (self.rrf_k + bm25_ranks[idx])
             fused.append((idx, rrf_score))
 
         fused.sort(
@@ -481,18 +627,23 @@ class UinsaGPTEngine:
         context_text: str,
         max_new_tokens: int = 224,
         max_input_length: int = 768,
+        source_chunks: list[str] | None = None,
     ) -> str:
         """Menghasilkan jawaban secara deterministik (do_sample=False) dari konteks gabungan."""
         if not context_text or not context_text.strip():
             return NO_INFO_RESPONSE
 
+        gen_question = _normalize_question_for_generation(question)
+        if not _is_grounded_in_context(gen_question, context_text, source_chunks=source_chunks):
+            return NO_INFO_RESPONSE
+
         if self.is_mock_mode or self.model is None or self.tokenizer is None:
             return self._generate_mock_answer(
-                question=question,
+                question=gen_question,
                 contexts=[{"source": "referensi", "text": context_text, "bm25_score": None}],
             )
 
-        prompt = format_indot5_prompt(question=question, context=context_text)
+        prompt = format_indot5_prompt(question=gen_question, context=context_text)
         inputs = self.tokenizer(
             prompt,
             max_length=max_input_length,
@@ -513,7 +664,8 @@ class UinsaGPTEngine:
             )
 
         raw_answer = self.tokenizer.decode(output_ids[0], skip_special_tokens=True).strip()
-        return _clean_generated_answer(raw_answer)
+        cleaned = _clean_generated_answer(raw_answer)
+        return _verify_generated_answer(question, context_text, cleaned)
 
     def _generate_mock_answer(
         self,
@@ -622,18 +774,43 @@ class UinsaGPTEngine:
                 "retriever_mode": self.retriever_mode,
             }
 
+        # Saring chunk ekor yang tidak relevan (tidak punya hit BM25 & jauh di bawah skor FAISS teratas)
+        filtered_sources = [sources[0]]
+        top_bm25 = sources[0].get("bm25_score") or 0.0
+        for src in sources[1:]:
+            b_score = src.get("bm25_score") or 0.0
+            f_score = src.get("faiss_score")
+            has_strong_bm25 = b_score > 0.0 and (top_bm25 <= 0.0 or b_score >= top_bm25 * 0.35)
+            has_strong_faiss = (
+                f_score is not None
+                and max_faiss is not None
+                and f_score >= max_faiss - 0.03
+            )
+            if has_strong_bm25 or has_strong_faiss:
+                filtered_sources.append(src)
+
+        # Pilih pertanyaan generasi: gunakan pertanyaan asli (bukan gabung pertanyaan lama)
+        # jika pertanyaan follow-up sudah menyebut entitas sendiri (bukan kata ganti ambigu).
+        gen_q = (
+            retrieval_query
+            if _BARE_PRONOUN_FOLLOWUP_RE.search(cleaned_question)
+            else cleaned_question
+        )
+
         if self.is_mock_mode:
-            answer = self._generate_mock_answer(retrieval_query, sources)
+            answer = self._generate_mock_answer(gen_q, filtered_sources)
         else:
-            combined_context = "\n\n".join(src["text"] for src in sources)
+            chunk_texts = [src["text"] for src in filtered_sources]
+            combined_context = "\n\n".join(chunk_texts)
             answer = self.generate_from_context(
-                question=retrieval_query,
+                question=gen_q,
                 context_text=combined_context,
+                source_chunks=chunk_texts,
             )
 
         return {
             "answer": answer,
-            "sources": sources,
+            "sources": filtered_sources,
             "is_mock_mode": self.is_mock_mode,
             "retriever_mode": self.retriever_mode,
         }
