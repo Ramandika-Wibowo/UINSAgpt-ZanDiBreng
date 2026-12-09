@@ -87,8 +87,8 @@ def main() -> None:
             st.warning("**Mock Mode (Simulasi Lokal)**")
             st.caption(status["status_reason"])
         else:
-            st.success(f"**Active Fine-Tuned Model V8** ({status['device'].upper()})")
-            st.caption(f"{status['status_reason']} (Basis data resmi uinsa.ac.id V8 — 8 dokumen).")
+            st.success(f"**Active Fine-Tuned Model V9** ({status['device'].upper()})")
+            st.caption(f"{status['status_reason']} (Basis data resmi uinsa.ac.id V9 — 8 dokumen).")
 
         retriever_labels = {
             "hybrid_rrf": "Hybrid Search (FAISS + BM25 RRF)",
@@ -109,7 +109,7 @@ def main() -> None:
             max_value=6,
             value=2,
             step=1,
-            help="Disarankan 1–2 agar konteks selaras dengan distribusi pelatihan V8 (maks 768 token IndoT5).",
+            help="Disarankan 1–2 agar konteks selaras dengan distribusi pelatihan V9 (maks 768 token IndoT5).",
         )
 
         st.divider()

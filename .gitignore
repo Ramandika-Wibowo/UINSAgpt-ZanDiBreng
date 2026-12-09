@@ -31,6 +31,7 @@ Model baru 3/model/
 Model 4/ram/
 Model 7/dri/uinsagpt_model_v7/
 model 8/down drive/uinsagpt_model_v8/
+model 9/uinsagpt_model_v9/
 
 # OS & IDE files
 .DS_Store

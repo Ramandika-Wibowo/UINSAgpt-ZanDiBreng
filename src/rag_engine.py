@@ -106,10 +106,6 @@ _IDENTITY_RE = re.compile(
     r"^(?:siapa\s+kamu|kamu\s+siapa|kamu\s+bisa\s+apa|apa\s+itu\s+uinsagpt|perkenalkan\s+dirimu)\b[\s!.,?]*$",
     re.IGNORECASE,
 )
-_FOLLOWUP_RE = re.compile(
-    r"\b(?:kalau|lalu|terus|trus|bagaimana\s+dengan|gimana\s+dengan|di\s+sana|di\s+situ|tersebut|alamatnya|prodinya|lokasinya|biayanya|syaratnya|kontaknya)\b",
-    re.IGNORECASE,
-)
 
 
 def _handle_chitchat(question: str) -> str | None:
@@ -134,18 +130,50 @@ def _handle_chitchat(question: str) -> str | None:
     return None
 
 
+_FOLLOWUP_PREFIX_RE = re.compile(
+    r"^(?:kalau|kalo|lalu|terus|trus|bagaimana\s+dengan|gimana\s+dengan|nah\s+kalau)\b",
+    re.IGNORECASE,
+)
+_STANDALONE_INTENT_RE = re.compile(
+    r"\b(?:dekan|dekanat|kaprodi|ketua\s+pro(?:gram\s+)?studi|prodi|program\s+studi|jurusan|"
+    r"alamat|lokasi|letak|biaya|ukt|tarif|beasiswa|cuti|syarat|kontak|jalur|pmb|daftar|"
+    r"rektor|wakil\s+rektor|fasilitas|akreditasi|visi|misi|sejarah|perpustakaan|digilib|siakad|tarisa)\b",
+    re.IGNORECASE,
+)
+_BARE_PRONOUN_FOLLOWUP_RE = re.compile(
+    r"\b(?:di\s+sana|di\s+situ|tersebut|alamatnya|prodinya|lokasinya|biayanya|syaratnya|"
+    r"kontaknya|dekannya|kaprodinya|jadwalnya|linknya|caranya)\b",
+    re.IGNORECASE,
+)
+
+
+def _has_anchor_entity(text: str) -> bool:
+    return any(pat.search(text) for pat, _ in _ANCHOR_ENTITY_GROUPS)
+
+
+def _replace_anchor_entity(text: str, replacement: str) -> str:
+    for pat, _ in _ANCHOR_ENTITY_GROUPS:
+        if pat.search(text):
+            return re.sub(r"\s+", " ", pat.sub(replacement, text, count=1)).strip()
+    return f"{text.rstrip('?.! ')} {replacement}".strip()
+
+
 def _enrich_followup_query(
     question: str,
     chat_history: list[dict[str, Any]] | None,
 ) -> str:
-    """Memperkaya pertanyaan lanjutan yang singkat/ambigu dengan topik pertanyaan user sebelumnya."""
+    """Hanya memperkaya pertanyaan yang benar-benar merujuk konteks sebelumnya (anaforis/lanjutan eksplisit)."""
     if not chat_history:
         return question
-    words = question.split()
-    if len(words) > 7 and not _FOLLOWUP_RE.search(question):
-        return question
 
-    if not (_FOLLOWUP_RE.search(question) or len(words) <= 3):
+    is_bare_pronoun = bool(_BARE_PRONOUN_FOLLOWUP_RE.search(question)) and not _has_anchor_entity(question)
+    words = question.split()
+    is_short_continuation = (
+        bool(_FOLLOWUP_PREFIX_RE.search(question))
+        and len(words) <= 4
+        and not _STANDALONE_INTENT_RE.search(question)
+    )
+    if not (is_bare_pronoun or is_short_continuation):
         return question
 
     prev_user_msgs = [
@@ -159,7 +187,11 @@ def _enrich_followup_query(
     last_user_q = prev_user_msgs[-1]
     if _handle_chitchat(last_user_q) is not None:
         return question
-    return f"{last_user_q} {question}"
+    # Untuk lanjutan seperti "kalau FEBI?" setelah "Siapa dekan FST?", ganti entitas lama di tempatnya
+    if is_short_continuation and _has_anchor_entity(question):
+        tail = _FOLLOWUP_PREFIX_RE.sub("", question).strip(" ?.!")
+        return _replace_anchor_entity(last_user_q, tail) if tail else question
+    return f"{last_user_q.rstrip('?.! ')} {question}"
 
 
 def _clean_generated_answer(text: str) -> str:
@@ -250,25 +282,53 @@ _ANCHOR_ENTITY_GROUPS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
 )
 
 
-_BARE_PRONOUN_FOLLOWUP_RE = re.compile(
-    r"\b(?:di\s+sana|di\s+situ|tersebut|alamatnya|prodinya|lokasinya|biayanya|syaratnya|kontaknya)\b",
+_UPPERCASE_ACRONYMS_RE = re.compile(
+    r"\b(uinsa|fst|fsh|febi|fuf|ftk|ftik|fdk|fpk|fisip|fah|fahum|fk|ukt|pmb|siakad|ppid|"
+    r"lp2m|lpm|p2b|kip|ipi|spi|psdal|epit|pbak|ukm|ukk|ppg|s1|s2|s3)\b",
+    re.IGNORECASE,
+)
+_QWORD_RE = re.compile(
+    r"\b(?:siapa|siapakah|apa|apakah|dimana|di\s+mana|dimanakah|bagaimana|bagaimanakah|"
+    r"gimana|kapan|berapa|berapakah|mengapa|kenapa|sebutkan|jelaskan)\b",
     re.IGNORECASE,
 )
 
 
 def _normalize_question_for_generation(question: str) -> str:
-    """Menyeragamkan singkatan informal (mis. 'wr 1') agar cocok dengan pola prompt IndoT5."""
+    """Menyeragamkan singkatan informal & kueri kata kunci singkat agar selaras dengan pola prompt IndoT5."""
     q = question.strip()
     q = re.sub(r"\b(?:wr|wakil\s+rektor)\s*(?:1|i)\b", "Wakil Rektor I", q, flags=re.IGNORECASE)
     q = re.sub(r"\b(?:wr|wakil\s+rektor)\s*(?:2|ii)\b", "Wakil Rektor II", q, flags=re.IGNORECASE)
     q = re.sub(r"\b(?:wr|wakil\s+rektor)\s*(?:3|iii)\b", "Wakil Rektor III", q, flags=re.IGNORECASE)
-    q = re.sub(r"^(?:kalau|lalu|terus|trus)\s+", "", q, flags=re.IGNORECASE)
+    q = re.sub(r"^(?:kalau|kalo|lalu|terus|trus)\s+", "", q, flags=re.IGNORECASE)
+    q = re.sub(r"\bdata\s+sains\b", "Sains Data", q, flags=re.IGNORECASE)
+    q = re.sub(r"\bbiaya\s+kuliah\b", "biaya UKT", q, flags=re.IGNORECASE)
+    q = re.sub(r"\bgimana\b", "Bagaimana", q, flags=re.IGNORECASE)
+    q = re.sub(r"\b(?:daftar\s+kuliah|masuk\s+uinsa)\b", "jalur pendaftaran PMB UINSA", q, flags=re.IGNORECASE)
+    q = _UPPERCASE_ACRONYMS_RE.sub(lambda m: m.group(1).upper(), q)
+
+    # Ubah kueri kata kunci singkat tanpa kata tanya (mis. 'kaprodi Sains Data', 'prodi FSH') menjadi kalimat tanya
+    if not _QWORD_RE.search(q):
+        if re.match(r"^(?:kaprodi|dekan|dekanat|rektor|wakil\s+rektor|direktur|kepala)\b", q, re.IGNORECASE):
+            q = f"Siapa {q}?"
+        elif re.match(r"^(?:prodi|program\s+studi|jurusan)\b", q, re.IGNORECASE):
+            q = f"Apa saja {q}?"
+        elif re.match(r"^(?:alamat|lokasi|letak)\b", q, re.IGNORECASE):
+            q = f"Dimana {q}?"
+        elif re.match(r"^(?:cara|prosedur|alur)\b", q, re.IGNORECASE):
+            q = f"Bagaimana {q}?"
+        elif re.match(r"^(?:biaya|ukt|tarif|masa\s+studi|kuota)\b", q, re.IGNORECASE):
+            q = f"Berapa {q}?"
     return q.strip() or question.strip()
 
 
-# Kata umum/waktu yang tidak cukup menjadi satu-satunya kecocokan konten untuk pertanyaan luar domain
+# Kata umum/waktu/kasual yang tidak cukup menjadi satu-satunya kecocokan konten untuk pertanyaan luar domain
 _GENERIC_Q_TOKENS: frozenset[str] = frozenset(
-    {"tahun", "periode", "sekarang", "terbaru", "nomor", "nama", "berapa", "siapa", "kapan", "dimana"}
+    {
+        "tahun", "periode", "sekarang", "terbaru", "nomor", "nama", "berapa", "siapa",
+        "kapan", "dimana", "lokasi", "letak", "alamat", "beralamat", "daftar", "pendaftaran",
+        "masuk", "kuliah", "biaya", "cara", "info", "gimana",
+    }
 )
 
 
@@ -349,6 +409,45 @@ def _verify_generated_answer(question: str, context_text: str, answer: str) -> s
         return NO_INFO_RESPONSE
 
     return answer
+
+
+def _focus_context_for_query(question: str, context_text: str) -> str:
+    """Menyaring baris bullet tidak relevan pada daftar panjang agar atensi IndoT5 tepat ke entitas target."""
+    lines = [ln.strip() for ln in context_text.splitlines() if ln.strip()]
+    if len(lines) < 4:
+        return context_text
+
+    # 1. Pertanyaan spesifik 1 Kaprodi pada chunk daftar panjang (mis. 9 Kaprodi FST)
+    if re.search(r"\b(?:kaprodi|ketua\s+pro(?:gram\s+)?studi)\b", question, re.IGNORECASE):
+        bullets = [ln for ln in lines if ln.startswith("-") and "kaprodi:" in ln.lower()]
+        if len(bullets) >= 3:
+            q_toks = set(tokenize_for_bm25(question)) - {
+                "kaprodi", "ketua", "program", "studi", "fakultas", "sains", "teknologi",
+                "fst", "uinsa", "s1", "s2", "s3", "siapa",
+            }
+            if "data" in question.lower():
+                q_toks.update({"sains", "data"})
+            if q_toks:
+                best_hits, best_bullet = max(
+                    ((len(q_toks & set(tokenize_for_bm25(b))), b) for b in bullets),
+                    key=lambda x: x[0],
+                )
+                if best_hits >= 1:
+                    header = lines[0] if not lines[0].startswith("-") else ""
+                    return f"{header}\n{best_bullet}".strip()
+
+    # 2. Pertanyaan nominal/UKT khusus Fakultas Kedokteran di antara beberapa bullet UKT umum
+    if re.search(r"\b(?:kedokteran|fk)\b", question, re.IGNORECASE) and re.search(
+        r"\b(?:biaya|ukt|tarif|nominal)\b", question, re.IGNORECASE
+    ):
+        fk_bullets = [
+            ln for ln in lines if ln.startswith("-") and re.search(r"\b(?:kedokteran|fk)\b", ln, re.IGNORECASE)
+        ]
+        if fk_bullets:
+            header = lines[0] if not lines[0].startswith("-") else ""
+            return "\n".join([p for p in [header, *fk_bullets] if p])
+
+    return context_text
 
 
 class UinsaGPTEngine:
@@ -661,7 +760,8 @@ class UinsaGPTEngine:
                 contexts=[{"source": "referensi", "text": context_text, "bm25_score": None}],
             )
 
-        prompt = format_indot5_prompt(question=gen_question, context=context_text)
+        focused_context = _focus_context_for_query(gen_question, context_text)
+        prompt = format_indot5_prompt(question=gen_question, context=focused_context)
         inputs = self.tokenizer(
             prompt,
             max_length=max_input_length,
@@ -701,15 +801,25 @@ class UinsaGPTEngine:
 
         idf_map: dict[str, float] = getattr(self.bm25_index, "idf", {}) or {}
         scored_sentences: list[tuple[float, int, int, str]] = []
-        abbr_dot_re = re.compile(r"\b(Jl|Dr|Ir|Prof|No|Gn|Kec|Kel|K\.H|H|A|\d{1,2})\.")
+        abbr_dot_re = re.compile(
+            r"\b(Jl|Dr|Ir|Prof|Eng|Hj|KH|K\.H|Drs|Dra|No|Gn|Kec|Kel|Ph|Kom|Ag|Si|Sc|Pd|Hum|"
+            r"Sos|Psi|Kes|Lc|Sp|Apt|Ak|[A-Z]|\d{1,2})\."
+        )
 
         for ctx_rank, ctx in enumerate(contexts):
-            # Lindungi titik pada singkatan alamat/gelar/nomor agar kalimat tidak terpotong di tengah
-            masked_text = abbr_dot_re.sub(r"\1<DOT>", ctx["text"])
-            raw_sentences = [
-                s.replace("<DOT>", ".")
-                for s in re.split(r"(?<=[.!?])\s+|\n+", masked_text)
-            ]
+            # Pisahkan baris bullet utuh dulu agar item daftar Kaprodi/Prodi tidak terpotong di tengah gelar
+            raw_sentences: list[str] = []
+            for line in ctx["text"].splitlines():
+                line_s = line.strip()
+                if not line_s:
+                    continue
+                if line_s.startswith(("-", "•")):
+                    raw_sentences.append(line_s)
+                    continue
+                masked_line = abbr_dot_re.sub(r"\1<DOT>", line_s)
+                raw_sentences.extend(
+                    s.replace("<DOT>", ".") for s in re.split(r"(?<=[.!?])\s+", masked_line)
+                )
             for sent_idx, sent in enumerate(raw_sentences):
                 sent_clean = sent.strip(" -\t")
                 if len(sent_clean) < 12:
@@ -807,13 +917,8 @@ class UinsaGPTEngine:
             if has_strong_bm25 or has_strong_faiss:
                 filtered_sources.append(src)
 
-        # Pilih pertanyaan generasi: gunakan pertanyaan asli (bukan gabung pertanyaan lama)
-        # jika pertanyaan follow-up sudah menyebut entitas sendiri (bukan kata ganti ambigu).
-        gen_q = (
-            retrieval_query
-            if _BARE_PRONOUN_FOLLOWUP_RE.search(cleaned_question)
-            else cleaned_question
-        )
+        # Gunakan retrieval_query yang sudah diperkaya hanya bila _enrich_followup_query memang mendeteksi follow-up
+        gen_q = retrieval_query if retrieval_query != cleaned_question else cleaned_question
 
         if self.is_mock_mode:
             answer = self._generate_mock_answer(gen_q, filtered_sources)

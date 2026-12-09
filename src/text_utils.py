@@ -109,8 +109,20 @@ _CAMPUS_VARIANT_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\b(?:WR|Wakil\s+Rektor)\s*(?:2|II)\b", re.IGNORECASE), "Wakil Rektor II"),
     (re.compile(r"\b(?:WR|Wakil\s+Rektor)\s*(?:3|III)\b", re.IGNORECASE), "Wakil Rektor III"),
     (re.compile(r"\b(?:prodi|jurusan)\b", re.IGNORECASE), "program studi"),
-    (re.compile(r"\b(?:alamat|alamatnya)\b", re.IGNORECASE), "alamat beralamat"),
+    (re.compile(r"\b(?:alamat|alamatnya|lokasi|lokasinya|letak)\b", re.IGNORECASE), "alamat beralamat lokasi"),
     (re.compile(r"\bbayar\b", re.IGNORECASE), "pembayaran bayar"),
+    (re.compile(r"\bdata\s+sains\b", re.IGNORECASE), "Sains Data"),
+    (re.compile(r"\b(?:daftar\s+kuliah|pendaftaran\s+mahasiswa|masuk\s+uinsa|daftar\s+uinsa)\b", re.IGNORECASE), "pendaftaran PMB jalur masuk"),
+    (re.compile(r"\b(?:biaya\s+kuliah|uang\s+kuliah)\b", re.IGNORECASE), "UKT Uang Kuliah Tunggal biaya"),
+    (re.compile(r"(?<!fakultas\s)\bsains\s+dan\s+teknologi\b", re.IGNORECASE), "Fakultas Sains dan Teknologi"),
+    (re.compile(r"(?<!fakultas\s)\bsyariah\s+dan\s+hukum\b", re.IGNORECASE), "Fakultas Syariah dan Hukum"),
+    (re.compile(r"(?<!fakultas\s)\bekonomi\s+dan\s+bisnis\s+islam\b", re.IGNORECASE), "Fakultas Ekonomi dan Bisnis Islam"),
+    (re.compile(r"(?<!fakultas\s)\btarbiyah\s+dan\s+(?:ilmu\s+)?keguruan\b", re.IGNORECASE), "Fakultas Tarbiyah dan Keguruan"),
+    (re.compile(r"(?<!fakultas\s)\bushuluddin\s+dan\s+filsafat\b", re.IGNORECASE), "Fakultas Ushuluddin dan Filsafat"),
+    (re.compile(r"(?<!fakultas\s)\bdakwah\s+dan\s+komunikasi\b", re.IGNORECASE), "Fakultas Dakwah dan Komunikasi"),
+    (re.compile(r"(?<!fakultas\s)\badab\s+dan\s+humaniora\b", re.IGNORECASE), "Fakultas Adab dan Humaniora"),
+    (re.compile(r"(?<!fakultas\s)\bpsikologi\s+dan\s+kesehatan\b", re.IGNORECASE), "Fakultas Psikologi dan Kesehatan"),
+    (re.compile(r"(?<!fakultas\s)\bilmu\s+sosial\s+dan\s+ilmu\s+politik\b", re.IGNORECASE), "Fakultas Ilmu Sosial dan Ilmu Politik"),
     (re.compile(r"\bmahad\b", re.IGNORECASE), "Ma'had"),
     (re.compile(r"\bFAHUM\b", re.IGNORECASE), "FAHUM FAH"),
 ]
@@ -156,26 +168,61 @@ _INDONESIAN_STOPWORDS: frozenset[str] = frozenset(
         "tolong",
         "sebutkan",
         "jelaskan",
+        "gimana",
+        "gmn",
+        "bagaimanakah",
+        "dimanakah",
+        "siapakah",
+        "berapakah",
+        "yg",
+        "dgn",
+        "utk",
+        "gak",
+        "ga",
+        "nggak",
+        "dong",
+        "sih",
+        "nih",
+        "ya",
+        "mau",
+        "tanya",
+        "info",
+        "infonya",
+        "kasih",
+        "tau",
+        "tahu",
+        "bisa",
+        "saya",
+        "aku",
+        "cara",
     }
 )
 
 # Istilah institusi umum yang tidak perlu diekspansi ke banyak kata di BM25 agar skor kata kunci spesifik tetap dominan.
 _BM25_SKIP_EXPAND: frozenset[str] = frozenset({"UINSA", "IAIN", "SPAN-PTKIN", "UM-PTKIN"})
 
+# Singkatan yang wajib case-sensitive karena bertabrakan dengan kata bahasa Indonesia biasa ('alat').
+_CASE_SENSITIVE_ABBRS: frozenset[str] = frozenset({"ALaT"})
+_ABBR_LOWER_MAP: dict[str, tuple[str, str]] = {
+    abbr.lower(): (abbr, full)
+    for abbr, full in UINSA_ABBREVIATIONS.items()
+    if abbr not in _CASE_SENSITIVE_ABBRS
+}
+
 # Peta terbalik (nama lengkap lowercase -> singkatan) untuk ekspansi dua arah.
 _FULLNAME_TO_ABBR: dict[str, str] = {
     full.lower(): abbr for abbr, full in UINSA_ABBREVIATIONS.items()
 }
 
-# Regex gabungan untuk singkatan (case-sensitive untuk menghindari ambigu huruf biasa)
-# dan nama lengkap (case-insensitive), diurutkan dari string terpanjang.
+# Regex singkatan (case-insensitive kecuali _CASE_SENSITIVE_ABBRS) dan nama lengkap, diurutkan dari terpanjang.
 _ABBR_PATTERN = re.compile(
     r"\b("
     + "|".join(
         re.escape(abbr)
         for abbr in sorted(UINSA_ABBREVIATIONS.keys(), key=len, reverse=True)
     )
-    + r")\b"
+    + r")\b",
+    re.IGNORECASE,
 )
 _FULLNAME_PATTERN = re.compile(
     r"\b("
@@ -228,15 +275,24 @@ def normalize_uinsa_terms(
         result = pattern.sub(replacement, result)
 
     if mode == "canonical":
-        return _ABBR_PATTERN.sub(
-            lambda m: UINSA_ABBREVIATIONS.get(m.group(1), m.group(1)),
-            result,
-        )
+        def _to_canonical(match: re.Match[str]) -> str:
+            raw = match.group(1)
+            if raw in _CASE_SENSITIVE_ABBRS:
+                return UINSA_ABBREVIATIONS[raw]
+            mapped = _ABBR_LOWER_MAP.get(raw.lower())
+            return mapped[1] if mapped else raw
+
+        return _ABBR_PATTERN.sub(_to_canonical, result)
 
     # Mode "expand": ekspansi dua arah tanpa duplikasi jika padanan sudah tertulis di dekatnya.
     def _expand_abbr(match: re.Match[str]) -> str:
-        abbr = match.group(1)
-        full = UINSA_ABBREVIATIONS[abbr]
+        raw = match.group(1)
+        if raw in _CASE_SENSITIVE_ABBRS:
+            abbr, full = raw, UINSA_ABBREVIATIONS[raw]
+        elif raw.lower() in _ABBR_LOWER_MAP:
+            abbr, full = _ABBR_LOWER_MAP[raw.lower()]
+        else:
+            return raw
         window_start = max(0, match.start() - len(full) - 8)
         window_end = min(len(result), match.end() + len(full) + 8)
         nearby = result[window_start:window_end].lower()
@@ -298,10 +354,16 @@ def tokenize_for_bm25(text: str, remove_stopwords: bool = True) -> list[str]:
 
     # Ekspansi dua arah singkatan fakultas/prodi/unit, lewati istilah institusi panjang agar IDF tetap tajam
     def _expand_selective(match: re.Match[str]) -> str:
-        abbr = match.group(1)
+        raw = match.group(1)
+        if raw in _CASE_SENSITIVE_ABBRS:
+            abbr, full = raw, UINSA_ABBREVIATIONS[raw]
+        elif raw.lower() in _ABBR_LOWER_MAP:
+            abbr, full = _ABBR_LOWER_MAP[raw.lower()]
+        else:
+            return raw
         if abbr in _BM25_SKIP_EXPAND:
             return abbr
-        return f"{abbr} {UINSA_ABBREVIATIONS[abbr]}"
+        return f"{abbr} {full}"
 
     def _expand_fullname_selective(match: re.Match[str]) -> str:
         matched_text = match.group(1)
