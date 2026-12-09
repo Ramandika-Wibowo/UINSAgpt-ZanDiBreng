@@ -19,6 +19,7 @@ UINSA_ABBREVIATIONS: dict[str, str] = {
     "IAIN": "Institut Agama Islam Negeri",
     "FUF": "Fakultas Ushuluddin dan Filsafat",
     "FTIK": "Fakultas Tarbiyah dan Ilmu Keguruan",
+    "FTK": "Fakultas Tarbiyah dan Keguruan",
     "FSH": "Fakultas Syariah dan Hukum",
     "FEBI": "Fakultas Ekonomi dan Bisnis Islam",
     "FDK": "Fakultas Dakwah dan Komunikasi",
@@ -89,6 +90,10 @@ UINSA_ABBREVIATIONS: dict[str, str] = {
     "UPZ": "Unit Pengumpul Zakat",
     "VA": "Virtual Account",
     "IPI": "Iuran Pengembangan Institusi",
+    "PUSTIPD": "Pusat Sistem Teknologi Informasi dan Pangkalan Data",
+    "AAKK": "Administrasi Akademik Kemahasiswaan dan Kerja Sama",
+    "AUPK": "Administrasi Umum Perencanaan dan Keuangan",
+    "Kaprodi": "Ketua Program Studi",
 }
 
 # Variasi penulisan lokasi kampus, sinonim istilah tanya, & nama institusi menuju bentuk seragam.
@@ -104,9 +109,10 @@ _CAMPUS_VARIANT_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\b(?:WR|Wakil\s+Rektor)\s*(?:2|II)\b", re.IGNORECASE), "Wakil Rektor II"),
     (re.compile(r"\b(?:WR|Wakil\s+Rektor)\s*(?:3|III)\b", re.IGNORECASE), "Wakil Rektor III"),
     (re.compile(r"\b(?:prodi|jurusan)\b", re.IGNORECASE), "program studi"),
-    (re.compile(r"\balamatnya\b", re.IGNORECASE), "alamat beralamat"),
+    (re.compile(r"\b(?:alamat|alamatnya)\b", re.IGNORECASE), "alamat beralamat"),
     (re.compile(r"\bbayar\b", re.IGNORECASE), "pembayaran bayar"),
     (re.compile(r"\bmahad\b", re.IGNORECASE), "Ma'had"),
+    (re.compile(r"\bFAHUM\b", re.IGNORECASE), "FAHUM FAH"),
 ]
 
 # Stopword minimal bahasa Indonesia untuk meningkatkan presisi pencocokan leksikal BM25.

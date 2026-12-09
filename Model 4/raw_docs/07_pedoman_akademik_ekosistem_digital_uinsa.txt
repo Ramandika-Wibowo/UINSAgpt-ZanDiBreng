@@ -1,0 +1,34 @@
+PEDOMAN AKADEMIK MAHASISWA DAN EKOSISTEM LAYANAN DIGITAL UINSA SURABAYA
+
+1. Sistem SKS, Masa Studi Maksimal, dan Ketentuan Cuti Akademik
+[Unit: Universitas | Topik: Pedoman_Akademik]
+Berdasarkan Pedoman Akademik UINSA Surabaya, penyelenggaraan perkuliahan diatur dengan ketentuan berikut:
+- Sistem Kredit Semester (SKS) dan Masa Studi: Beban pengambilan SKS tiap semester ditentukan oleh Indeks Prestasi (IP) semester sebelumnya dengan bimbingan Dosen Wali. Masa studi normal Program Sarjana (S1) adalah 8 semester, dengan batas maksimal masa studi 14 semester (7 tahun).
+- Ketentuan Cuti Akademik (Cuti Studi):
+  (1) Mahasiswa S1 dapat mengajukan cuti akademik apabila telah menempuh perkuliahan minimal 1 semester pertama.
+  (2) Cuti akademik diberikan maksimal sebanyak 2 kali (2 semester) selama masa studi dan tetap diperhitungkan dalam batas masa studi maksimal 14 semester.
+  (3) Mahasiswa yang memperoleh izin cuti akademik resmi dibebaskan dari kewajiban membayar UKT pada semester cuti tersebut.
+  (4) Prosedur pengajuan dilakukan pada masa herregistrasi awal semester dengan persetujuan Dosen Wali, Ketua Program Studi (Kaprodi), Dekan Fakultas, hingga penetapan bagian Akademik Universitas.
+
+2. Kuliah Kerja Nyata (KKN), Skripsi, SKKFT, dan Wisuda
+[Unit: Universitas | Topik: Pedoman_Akademik]
+- Kuliah Kerja Nyata (KKN): Mata kuliah wajib pengabdian masyarakat di bawah koordinasi LP2M UINSA (dengan ragam skema KKN reguler/tematik/internasional) setelah mahasiswa memenuhi batas minimal SKS prasyarat.
+- SKKFT (Satuan Kredit Kegiatan Kemahasiswaan): Sistem poin kredit kegiatan ekstrakurikuler, organisasi, seminar, kompetisi, dan pengembangan soft skills yang wajib dipenuhi mahasiswa UINSA sebagai salah satu syarat kelulusan dan pendaftaran ujian skripsi/wisuda.
+- Skripsi, Bebas Pustaka, dan Wisuda: Mahasiswa tingkat akhir wajib lulus ujian skripsi/tesis/disertasi sesuai tenggat Kalender Akademik, mengunggah karya ilmiah dan menyelesaikan bebas pustaka/plagiasi di Perpustakaan/Digilib UINSA, memenuhi sertifikat kecakapan bahasa/ma'had serta poin SKKFT, lalu mendaftar wisuda (UINSA menggelar beberapa gelombang wisuda setiap tahun).
+
+3. Ekosistem Portal Digital Akademik UINSA
+[Unit: Universitas | Topik: Layanan_Digital]
+Layanan akademik dan pembelajaran daring UINSA dikelola secara terintegrasi oleh PUSTIPD melalui portal-portal resmi berikut:
+- Website Utama (https://uinsa.ac.id): Portal profil universitas, berita resmi UINSA Newsroom, pengumuman akademik, dan kebijakan rektorat.
+- MyUINSA (https://my.uinsa.ac.id): Katalog fakultas, program studi, serta layanan program kelas pendukung (intensif Bahasa Arab, Bahasa Inggris, ICT, Ma'had, dan Baca Tulis Al-Qur'an).
+- SIAKAD (Sistem Informasi Akademik): Digunakan mahasiswa dan dosen untuk pengisian Kartu Rencana Studi (KRS), persetujuan Dosen Wali, jadwal kuliah, presensi, dan Kartu Hasil Studi (KHS) / transkrip nilai.
+- SINAU: Platform Learning Management System (LMS) / e-learning resmi UINSA untuk perkuliahan daring, pengumpulan tugas, materi ajar, dan interaksi dosen-mahasiswa.
+- Tarisa (https://tarisa.uinsa.ac.id): Aplikasi pembayaran UKT, pembelian formulir PMB, dan layanan legalisir ijazah/transkrip secara daring.
+- Digilib (https://digilib.uinsa.ac.id): Perpustakaan digital dan repositori institusi (skripsi, tesis, disertasi, artikel ilmiah) serta pintu akses e-resources jurnal internasional bereputasi seperti ProQuest, Springer, dan EBSCO.
+- Rumah Jurnal UINSA (OJS): Portal publikasi ratusan jurnal ilmiah berbasis Open Journal Systems (OJS) yang dikelola universitas dan seluruh fakultas (terakreditasi SINTA hingga bereputasi internasional).
+- Portal PPID (https://ppid.uinsa.ac.id) & Portal PMB (https://pmb.uinsa.ac.id).
+
+4. Layanan Pusat Pengembangan Bahasa (P2B) dan Perpustakaan Pusat UINSA
+[Unit: Universitas | Topik: Layanan_Digital]
+- Pusat Pengembangan Bahasa (P2B) UINSA: Berlokasi di Gedung Student Central Lantai 1, Kampus 1 Jl. Ahmad Yani No. 117 Surabaya; jam layanan Senin–Jumat pukul 07.30–16.00 WIB (WhatsApp Admin: +62 881-0252-11369; Kepala P2B: Mohamad Budiono, S.Ag., M.Pd.I.). P2B menyelenggarakan kursus/pelatihan bahasa asing & BIPA, layanan penerjemahan resmi, proofreading jurnal, interpreter, serta dua tes kecakapan bahasa resmi UINSA yaitu EPIT (English Proficiency Integrated Test / setara TOEFL UINSA untuk S1, S2, S3, dan umum) dan ALaT (Arabic Language Test / setara TOAFL Umum).
+- Perpustakaan UINSA: Buka layanan reguler setiap hari Senin–Jumat pukul 06.00–17.00 WIB (email: perpus@uinsa.ac.id), menyediakan sirkulasi koleksi buku cetak, ruang baca & diskusi, verifikasi bebas pustaka, repositori Digilib, serta akses database jurnal internasional.

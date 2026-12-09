@@ -199,7 +199,7 @@ _CURRENCY_CTX_RE = re.compile(r"\b(?:rp\.?\s*\d|rupiah|\d+[.,]\d{3})\b", re.IGNO
 _REQUIRED_ATTRIBUTE_PATTERNS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
     (re.compile(r"\bdekan\b", re.IGNORECASE), ("dekan",)),
     (re.compile(r"\bdekanat\b", re.IGNORECASE), ("dekanat",)),
-    (re.compile(r"\b(?:kaprodi|ketua\s+pro(?:gram\s+)?studi)\b", re.IGNORECASE), ("ketua program studi",)),
+    (re.compile(r"\b(?:kaprodi|ketua\s+pro(?:gram\s+)?studi)\b", re.IGNORECASE), ("kaprodi", "ketua program studi")),
     (re.compile(r"\bdirektur\s+pascasarjana\b", re.IGNORECASE), ("direktur",)),
     (re.compile(r"\bkepala\s+perpustakaan\b", re.IGNORECASE), ("kepala perpustakaan",)),
     (re.compile(r"\btoefl\b", re.IGNORECASE), ("toefl", "epit")),
@@ -242,9 +242,9 @@ _ANCHOR_ENTITY_GROUPS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
     (re.compile(r"\b(?:fk|fakultas\s+kedokteran)\b", re.IGNORECASE), ("fk", "kedokteran")),
     (re.compile(r"\b(?:fpk|fakultas\s+psikologi\s+dan\s+kesehatan)\b", re.IGNORECASE), ("fpk", "psikologi dan kesehatan")),
     (re.compile(r"\b(?:fisip|fakultas\s+ilmu\s+sosial\s+dan\s+ilmu\s+politik)\b", re.IGNORECASE), ("fisip", "ilmu sosial dan ilmu politik")),
-    (re.compile(r"\b(?:fah|fakultas\s+adab\s+dan\s+humaniora)\b", re.IGNORECASE), ("fah", "adab dan humaniora")),
+    (re.compile(r"\b(?:fah|fahum|fakultas\s+adab\s+dan\s+humaniora)\b", re.IGNORECASE), ("fah", "fahum", "adab dan humaniora")),
     (re.compile(r"\b(?:fsh|fakultas\s+syariah\s+dan\s+hukum)\b", re.IGNORECASE), ("fsh", "syariah dan hukum")),
-    (re.compile(r"\b(?:ftik|fakultas\s+tarbiyah)\b", re.IGNORECASE), ("ftik", "tarbiyah")),
+    (re.compile(r"\b(?:ftik|ftk|fakultas\s+tarbiyah)\b", re.IGNORECASE), ("ftik", "ftk", "tarbiyah")),
     (re.compile(r"\b(?:fuf|fakultas\s+ushuluddin)\b", re.IGNORECASE), ("fuf", "ushuluddin")),
     (re.compile(r"\b(?:fdk|fakultas\s+dakwah)\b", re.IGNORECASE), ("fdk", "dakwah dan komunikasi")),
 )
@@ -264,6 +264,12 @@ def _normalize_question_for_generation(question: str) -> str:
     q = re.sub(r"\b(?:wr|wakil\s+rektor)\s*(?:3|iii)\b", "Wakil Rektor III", q, flags=re.IGNORECASE)
     q = re.sub(r"^(?:kalau|lalu|terus|trus)\s+", "", q, flags=re.IGNORECASE)
     return q.strip() or question.strip()
+
+
+# Kata umum/waktu yang tidak cukup menjadi satu-satunya kecocokan konten untuk pertanyaan luar domain
+_GENERIC_Q_TOKENS: frozenset[str] = frozenset(
+    {"tahun", "periode", "sekarang", "terbaru", "nomor", "nama", "berapa", "siapa", "kapan", "dimana"}
+)
 
 
 def _is_grounded_in_context(
@@ -300,11 +306,23 @@ def _is_grounded_in_context(
             if not any(syn in ctx_lower for syn in synonyms):
                 return False
 
-    # 4. Pastikan ada irisan token konten antara pertanyaan dan konteks
+    # 4. Pastikan ada irisan token konten non-angka & non-umum antara pertanyaan dan konteks
     q_toks = set(tokenize_for_bm25(question))
     c_toks = set(tokenize_for_bm25(context_text))
     if q_toks and not (q_toks & c_toks):
         return False
+    specific_q_toks = {t for t in q_toks if not t.isdigit() and t not in _GENERIC_Q_TOKENS}
+    if specific_q_toks:
+        matched_specific = specific_q_toks & c_toks
+        if not matched_specific:
+            return False
+        # Tolak pertanyaan luar domain (tanpa menyebut UINSA) yang hanya cocok kebetulan pada <50% kata kunci
+        if (
+            len(specific_q_toks) >= 3
+            and "uinsa" not in q_toks
+            and len(matched_specific) / len(specific_q_toks) < 0.5
+        ):
+            return False
 
     return True
 
@@ -343,7 +361,7 @@ class UinsaGPTEngine:
         raw_dir: str | Path = DEFAULT_RAW_DIR,
         embedding_model_name: str = DEFAULT_EMBEDDING_MODEL,
         force_mock: bool = False,
-        rrf_k: int = 60,
+        rrf_k: int = 5,
         chunk_size: int = 250,
         chunk_overlap: int = 50,
     ) -> None:
@@ -402,7 +420,7 @@ class UinsaGPTEngine:
             self.model.to(self.device)
             self.model.eval()
             self.is_mock_mode = False
-            self.model_status_reason = f"Model Fine-Tuned IndoT5 aktif ({self.device.upper()})."
+            self.model_status_reason = f"Model Fine-Tuned IndoT5-base aktif ({self.device.upper()})."
             logger.info(self.model_status_reason)
         except Exception as exc:
             self.is_mock_mode = True
@@ -533,7 +551,7 @@ class UinsaGPTEngine:
 
         cleaned_query = clean_text(query)
         expanded_query = normalize_uinsa_terms(cleaned_query, mode="expand")
-        candidate_k = min(len(self.chunks), max(top_k * 4, 12))
+        candidate_k = min(len(self.chunks), max(top_k * 4, 24))
 
         faiss_ranks: dict[int, int] = {}
         faiss_scores: dict[int, float] = {}
@@ -586,8 +604,8 @@ class UinsaGPTEngine:
             if idx in faiss_ranks:
                 rrf_score += 1.0 / (self.rrf_k + faiss_ranks[idx])
             if idx in bm25_ranks:
-                # Bobot BM25 sedikit lebih tinggi agar istilah tepat (prodi, alamat, nama pejabat) diutamakan
-                rrf_score += 1.25 / (self.rrf_k + bm25_ranks[idx])
+                # Bobot BM25 lebih tinggi agar kecocokan istilah spesifik (kaprodi, alamat, nama pejabat) menjadi top-1/top-2
+                rrf_score += 2.5 / (self.rrf_k + bm25_ranks[idx])
             fused.append((idx, rrf_score))
 
         fused.sort(

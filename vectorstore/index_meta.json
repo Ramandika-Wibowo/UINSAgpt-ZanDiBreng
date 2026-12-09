@@ -2,8 +2,8 @@
   "embedding_model": "intfloat/multilingual-e5-small",
   "chunk_size": 250,
   "overlap": 50,
-  "num_documents": 5,
-  "num_chunks": 30,
+  "num_documents": 8,
+  "num_chunks": 46,
   "embedding_dimension": 384,
-  "created_at": "2026-12-06T20:55:01.340764+00:00"
+  "created_at": "2026-12-09T03:00:00.220188+00:00"
 }

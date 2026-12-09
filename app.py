@@ -87,8 +87,8 @@ def main() -> None:
             st.warning("**Mock Mode (Simulasi Lokal)**")
             st.caption(status["status_reason"])
         else:
-            st.success(f"**Active Fine-Tuned Model v3** ({status['device'].upper()})")
-            st.caption("Model `IndoT5-base` v3 (data tervalidasi Desember 2026) siap melakukan inferensi.")
+            st.success(f"**Active Fine-Tuned Model V8** ({status['device'].upper()})")
+            st.caption(f"{status['status_reason']} (Basis data resmi uinsa.ac.id V8 — 8 dokumen).")
 
         retriever_labels = {
             "hybrid_rrf": "Hybrid Search (FAISS + BM25 RRF)",
@@ -106,14 +106,14 @@ def main() -> None:
         top_k = st.slider(
             "Jumlah dokumen (top_k)",
             min_value=1,
-            max_value=8,
-            value=3,
+            max_value=6,
+            value=2,
             step=1,
-            help="Disarankan 2–3 agar konteks tetap fokus pada topik dan tidak terpotong batas 768 token IndoT5.",
+            help="Disarankan 1–2 agar konteks selaras dengan distribusi pelatihan V8 (maks 768 token IndoT5).",
         )
 
         st.divider()
-        if st.button("Reset Percakapan", use_container_width=True, type="secondary"):
+        if st.button("Reset Percakapan", width="stretch", type="secondary"):
             st.session_state.messages = []
             st.session_state.pending_prompt = None
             st.rerun()
@@ -134,7 +134,7 @@ def main() -> None:
         ]
         cols = st.columns(len(sample_questions))
         for col, sample_q in zip(cols, sample_questions):
-            if col.button(sample_q, use_container_width=True):
+            if col.button(sample_q, width="stretch"):
                 st.session_state.pending_prompt = sample_q
                 st.rerun()
 
