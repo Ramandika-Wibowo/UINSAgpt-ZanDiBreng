@@ -14,24 +14,35 @@ __pycache__/
 # Jupyter / Colab checkpoints
 .ipynb_checkpoints/
 
-# Model weights & large archives (melebihi batas 100 MB GitHub; unduh/latih via Colab)
+# Model weights, large archives, & media (melebihi batas 100 MB GitHub / file pribadi)
 uinsagpt_model.zip
 *.zip
 *.safetensors
 *.pt
 *.pth
 *.ckpt
+*.mp4
 pytorch_model*.bin
 training_args.bin
 models/uinsagpt_model/*
 !models/uinsagpt_model/.gitkeep
+
+# Arsip eksperimen & iterasi lokal (tetap aman di disk lokal, tidak mengotori root GitHub)
 Dari Drive 2/
 dari drive/
-Model baru 3/model/
-Model 4/ram/
-Model 7/dri/uinsagpt_model_v7/
-model 8/down drive/uinsagpt_model_v8/
-model 9/uinsagpt_model_v9/
+Revisi Train/
+Model baru 3/
+Model 4/
+Model 6/
+Model 7/
+model 8/
+model 9/
+model 10/
+model 11/
+model 12/
+train_uinsagpt_colab.ipynb
+notebooks/train_uinsagpt_colab.ipynb
+data/dataset/*.jsonl
 
 # OS & IDE files
 .DS_Store

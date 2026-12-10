@@ -1,47 +1,57 @@
 # UinsaGPT — Chatbot Tanya-Jawab Informasi UINSA Surabaya
 
-**UinsaGPT** adalah sistem tanya-jawab (*Question Answering*) domain informasi **Universitas Islam Negeri Sunan Ampel (UINSA) Surabaya** berbasis arsitektur **Fine-Tuned `Wikidepia/IndoT5-base`** dan **Hybrid RAG** (**FAISS** dense vector + **BM25** lexical search dengan **Reciprocal Rank Fusion / RRF**) serta antarmuka interaktif **Streamlit**.
+**UinsaGPT** adalah sistem tanya-jawab (*Question Answering*) domain informasi **Universitas Islam Negeri Sunan Ampel (UINSA) Surabaya** berbasis **Fine-Tuned `Wikidepia/IndoT5-base` (Model V12)** dan **Hybrid RAG** (**FAISS** dense vector + **BM25** lexical search dengan **Reciprocal Rank Fusion / RRF**) serta antarmuka **Streamlit**.
 
 ---
 
-## Arsitektur & Fitur Utama
+## Arsitektur & Fitur Utama (V12)
 
-1. **Preprocessing & Normalisasi Domain UINSA (`src/text_utils.py`)**
-   - Pembersihan teks otomatis untuk dokumen `.txt` dan `.pdf`.
-   - Ekspansi dua arah singkatan khas UINSA (`FST`, `FEBI`, `FTIK`, `FSH`, `FDK`, `FUF`, `FAH`, `FPK`, `FISIP`, `FK`, `Kampus A. Yani`, `Gunung Anyar`, `SIAKAD`, `SPAN-PTKIN`, dll.).
-   - Pemecahan dokumen (*chunking*) berbasis kata (~250 kata dengan *overlap* 50 kata).
-2. **Hybrid Retrieval (`src/build_index.py` & `src/rag_engine.py`)**
-   - **Dense Retrieval:** FAISS (`IndexFlatIP`) dengan model embedding `intfloat/multilingual-e5-small` (menggunakan prefix `passage:` dan `query:`).
-   - **Lexical Retrieval:** `BM25Okapi` agar nama pejabat, kode prodi, dan singkatan UINSA tertangkap akurat.
-   - **Reciprocal Rank Fusion (RRF):** Menggabungkan peringkat FAISS dan BM25 menjadi daftar konteks `top_k` paling relevan.
-3. **Fine-Tuned IndoT5-base & Anti-Halusinasi (`notebooks/train_uinsagpt_colab.ipynb`)**
-   - Dilatih di Google Colab (GPU T4) dengan format input `"jawab pertanyaan berdasarkan konteks: {pertanyaan} konteks: {konteks}"`.
-   - Mencakup contoh negatif (`"Informasi tidak tersedia pada dokumen referensi UINSA."`) agar model tidak berhalusinasi saat konteks tidak memuat jawaban.
-   - Inferensi deterministik (`do_sample=False`, `num_beams=4`).
-4. **Mock Mode Otomatis (`src/rag_engine.py` & `app.py`)**
-   - Jika folder `models/uinsagpt_model/` belum berisi bobot model hasil Colab, aplikasi otomatis berjalan dalam **Mock Mode** menggunakan ekstraksi kalimat dari konteks teratas agar tampilan UI Streamlit tetap dapat diuji di lokal.
+1. **Basis Pengetahuan Resmi 12 Dokumen (`data/raw/` → 142 Chunk)**
+   - Bersumber dari `uinsa.ac.id` dan direktori dosen `lecturer.uinsa.ac.id`: profil & sejarah universitas, jajaran Rektorat & Biro, Dekanat 10 Fakultas + Pascasarjana, 78+ Prodi lengkap beserta Kaprodi & Sekprodi, lokasi Kampus 1 A. Yani & Kampus 2 Gunung Anyar, PMB/UKT/Tarisa/beasiswa, pedoman akademik & ekosistem digital, fasilitas/Ma'had/UKM, tanggal lahir & tahun berdiri universitas/fakultas/prodi, direktori 824+ dosen & Guru Besar, gelar akademik & profil lulusan (*Integrated Twin Towers: Smart, Pious, and Honorable*), akreditasi prodi, Turnitin, bebas pustaka, yudisium, IO UINSA, dan Satgas PPKS.
+2. **Preprocessing & Normalisasi Domain UINSA (`src/text_utils.py`)**
+   - Pembersihan teks otomatis, ekspansi dua arah 80+ singkatan/alias kampus (`FST`/`Saintek`, `FEBI`, `FTK`/`FTIK`, `FSH`, `FDK`, `FUF`, `FAHUM`, `FPK`, `FISIP`, `FK`, `Sisfo`, `Ilkom`, `SIAKAD`, `Tarisa`, `MBKM`, `OBE`, `PPKS`, dll.), dan chunking berbasis bagian.
+3. **Hybrid Retrieval + Anti-Halusinasi (`src/build_index.py` & `src/rag_engine.py`)**
+   - **FAISS** (`intfloat/multilingual-e5-small`) + **BM25Okapi** digabung via **RRF** (`rrf_k=5`, bobot BM25 `2.5x`) dengan prioritas topik dan pemfokus konteks otomatis untuk daftar Kaprodi/Sekprodi, gelar per prodi, serta UKT FK.
+   - **Guard Anti-Halusinasi:** menolak kueri kampus luar, prodi fiktif, data privat/PII, dan rincian tarif yang tidak dipublikasikan dengan *"Informasi tidak tersedia pada dokumen referensi UINSA."*
+4. **Fine-Tuned IndoT5-base V12 (`notebooks/finetuning_indoT5_UINSAGPT_v12.ipynb`)**
+   - Dilatih pada `data/dataset/Dataset_Uinsa12.csv` (**1.851 baris**; `Training: 1.507`, `Validation: 175`, `Testing: 169`) dengan `suppress_tokens` untuk `<extra_id_0..99>` dan `no_repeat_ngram_size=5` di `generation_config.json`.
+   - **Mock Mode Otomatis:** jika bobot belum dipasang di `models/uinsagpt_model/`, aplikasi tetap dapat dijalankan dalam simulasi ekstraktif lokal.
 
 ---
 
-## Struktur Proyek
+## Ringkasan Evaluasi Model (Partisi Testing Colab)
+
+| Versi | Dokumen | Best Val Loss | SacreBLEU | ROUGE-L (%) | Token F1 Positif (%) | Token F1 Singkat (%) | Recall Faktual (%) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| V8 | 8 | 1.5453 | 29.97 | 39.80 | 49.12 | 54.10 | ~88.00 |
+| V9 | 8 | 1.5108 | 30.06 | 40.68 | 49.99 | 56.97 | 91.87 |
+| V11 | 10 | 1.0282 | 34.96 | 42.15 | 57.33 | 49.63 | 100.00 |
+| **V12 (Aktif)** | **12** | **0.7278** | **37.78** | **43.33** | **61.23** | **60.17** | **100.00** |
+
+---
+
+## Struktur Repositori
 
 ```text
 uinsagpt/
+├── app.py                                   # Antarmuka web Streamlit (Model V12)
 ├── data/
-│   ├── raw/                     # Dokumen resmi UINSA (.txt / .pdf)
-│   └── dataset/                 # Dataset QA format JSONL (train, val, test)
+│   ├── raw/                                 # 12 dokumen resmi UINSA (.txt)
+│   └── dataset/
+│       └── Dataset_Uinsa12.csv              # Dataset QA final V12 (1.851 baris)
 ├── models/
-│   └── uinsagpt_model/          # Tempat meletakkan model hasil fine-tuning Colab
-├── vectorstore/                 # Penyimpanan indeks FAISS & BM25
+│   └── uinsagpt_model/.gitkeep              # Lokasi ekstrak bobot uinsagpt_model_v12.zip
 ├── notebooks/
-│   └── train_uinsagpt_colab.ipynb
+│   └── finetuning_indoT5_UINSAGPT_v12.ipynb # Notebook fine-tuning & evaluasi Colab V12
 ├── src/
 │   ├── __init__.py
 │   ├── text_utils.py
 │   ├── build_index.py
 │   ├── rag_engine.py
 │   └── evaluate.py
-├── app.py
+├── tests/
+│   └── test_rag_guards.py                   # Tes regresi guard RAG & normalisasi
+├── vectorstore/                             # Indeks Hybrid FAISS + BM25 (142 chunk)
 ├── requirements.txt
 ├── requirements_colab.txt
 └── README.md
@@ -49,96 +59,27 @@ uinsagpt/
 
 ---
 
-## Panduan Langkah demi Langkah (Colab -> Lokal Streamlit)
+## Cara Menjalankan di Lokal
 
-### Tahap 1: Uji Tampilan Lokal dalam Mock Mode (Sebelum Training)
-
-1. Masuk ke folder proyek dan buat *virtual environment* Python:
-   ```bash
-   cd uinsagpt
+1. **Siapkan environment & dependensi:**
+   ```powershell
    python -m venv .venv
-   # Windows PowerShell:
    .\.venv\Scripts\Activate.ps1
-   # Linux/macOS:
-   # source .venv/bin/activate
-   ```
-2. Instal dependensi lokal:
-   ```bash
    pip install -r requirements.txt
    ```
-3. Jalankan aplikasi Streamlit langsung (otomatis masuk **Mock Mode** karena `models/uinsagpt_model/` masih kosong):
-   ```bash
-   streamlit run app.py
-   ```
-   > Pada sidebar akan tampil status **Mock Mode (Simulasi Lokal)** dan Anda dapat menguji chat, slider `top_k`, expander `Sumber Referensi Dokumen`, serta tombol `Reset Percakapan`.
-
----
-
-### Tahap 2: Siapkan Dokumen & Dataset Lengkap
-
-1. Tambahkan dokumen resmi UINSA (`.txt` atau `.pdf`) ke folder `data/raw/`.
-2. Lengkapi dataset `data/dataset/train.jsonl`, `val.jsonl`, dan `test.jsonl` dengan format JSONL per baris:
-   ```json
-   {"id": "train_001", "question": "...", "context": "...", "answer": "...", "is_negative": false}
-   ```
-   Pastikan tetap menyertakan contoh negatif berlabel `"Informasi tidak tersedia pada dokumen referensi UINSA."`.
-
----
-
-### Tahap 3: Fine-Tuning Model di Google Colab (GPU T4)
-
-1. Unggah folder proyek `uinsagpt/` (khususnya `data/dataset/` dan `notebooks/train_uinsagpt_colab.ipynb`) ke Google Drive pada path `/content/drive/MyDrive/uinsagpt`.
-2. Buka `notebooks/train_uinsagpt_colab.ipynb` di Google Colab.
-3. Aktifkan GPU melalui **Runtime > Change runtime type > T4 GPU**.
-4. Jalankan seluruh sel secara berurutan:
-   - Mount Google Drive & instal paket Colab (`requirements_colab.txt`).
-   - Tokenisasi dataset dan fine-tuning `Wikidepia/IndoT5-base` dengan `Seq2SeqTrainer`.
-   - Cek grafik **Training Loss vs Validation Loss**.
-   - Evaluasi otomatis metrik **Exact Match**, **Token F1-Score**, dan **ROUGE-L** pada `test.jsonl`, termasuk uji pertanyaan negatif.
-5. Unduh file arsip `uinsagpt_model.zip` dari Google Drive (`/content/drive/MyDrive/uinsagpt/uinsagpt_model.zip`).
-
----
-
-### Tahap 4: Pasang Model & Bangun Indeks Hybrid RAG di Lokal
-
-1. Ekstrak seluruh isi `uinsagpt_model.zip` ke dalam folder lokal:
-   ```text
-   uinsagpt/models/uinsagpt_model/
-   ├── config.json
-   ├── generation_config.json
-   ├── model.safetensors (atau pytorch_model.bin)
-   ├── spiece.model / tokenizer.json
-   └── tokenizer_config.json
-   ```
-2. Bangun indeks **FAISS + BM25** dari dokumen di `data/raw/`:
-   ```bash
+2. **Pasang bobot model hasil Colab V12** *(bobot `.safetensors` tidak disertakan di GitHub karena melebihi batas 100 MB)*:
+   - Latih via `notebooks/finetuning_indoT5_UINSAGPT_v12.ipynb` di Google Colab (GPU T4/A100) lalu ekstrak `uinsagpt_model_v12.zip` ke `models/uinsagpt_model/`.
+   - *(Opsional)* Tanpa bobot pun aplikasi tetap bisa dibuka dalam **Mock Mode**.
+3. **Bangun ulang indeks RAG (bila dokumen `data/raw/` diubah):**
+   ```powershell
    python -m src.build_index
    ```
-   Indeks akan tersimpan di `vectorstore/` (`faiss_index.bin`, `bm25_index.pkl`, `chunks.json`, `index_meta.json`).
-
----
-
-### Tahap 5: Evaluasi Model di Lokal
-
-Jalankan evaluasi terhadap `data/dataset/test.jsonl`:
-
-```bash
-# Evaluasi menggunakan konteks referensi test.jsonl:
-python -m src.evaluate
-
-# Evaluasi end-to-end dengan Hybrid RAG:
-python -m src.evaluate --use-rag --top-k 3
-
-# Uji pipeline evaluasi dalam Mock Mode:
-python -m src.evaluate --mock
-```
-
----
-
-### Tahap 6: Jalankan UinsaGPT Penuh di Streamlit
-
-```bash
-streamlit run app.py
-```
-
-Di sidebar, status model otomatis berubah menjadi **Active Fine-Tuned Model** dan retriever menampilkan **Hybrid Search (FAISS + BM25 RRF)**.
+4. **Jalankan uji regresi & evaluasi:**
+   ```powershell
+   python tests/test_rag_guards.py
+   python -m src.evaluate --mock --max-samples 20
+   ```
+5. **Jalankan aplikasi Streamlit:**
+   ```powershell
+   streamlit run app.py
+   ```

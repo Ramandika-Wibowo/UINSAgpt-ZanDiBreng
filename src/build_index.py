@@ -8,10 +8,6 @@ import logging
 import os
 import pickle
 from datetime import datetime, timezone
-
-# Mencegah hang unduhan hf_xet pada beberapa lingkungan Windows/jaringan
-os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
-os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 from pathlib import Path
 from typing import Any
 

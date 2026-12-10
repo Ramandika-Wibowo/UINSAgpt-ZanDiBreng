@@ -94,6 +94,12 @@ UINSA_ABBREVIATIONS: dict[str, str] = {
     "AAKK": "Administrasi Akademik Kemahasiswaan dan Kerja Sama",
     "AUPK": "Administrasi Umum Perencanaan dan Keuangan",
     "Kaprodi": "Ketua Program Studi",
+    "Sekprodi": "Sekretaris Program Studi",
+    "MBKM": "Merdeka Belajar Kampus Merdeka",
+    "OBE": "Outcome-Based Education",
+    "PPKS": "Pencegahan dan Penanganan Kekerasan Seksual",
+    "GenBI": "Generasi Baru Indonesia Bank Indonesia",
+    "BCB": "Beasiswa Cendekia BAZNAS",
 }
 
 # Variasi penulisan lokasi kampus, sinonim istilah tanya, & nama institusi menuju bentuk seragam.
@@ -108,10 +114,23 @@ _CAMPUS_VARIANT_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\b(?:WR|Wakil\s+Rektor)\s*(?:1|I)\b", re.IGNORECASE), "Wakil Rektor I"),
     (re.compile(r"\b(?:WR|Wakil\s+Rektor)\s*(?:2|II)\b", re.IGNORECASE), "Wakil Rektor II"),
     (re.compile(r"\b(?:WR|Wakil\s+Rektor)\s*(?:3|III)\b", re.IGNORECASE), "Wakil Rektor III"),
+    (re.compile(r"\bwadek\b", re.IGNORECASE), "Wakil Dekan"),
+    (re.compile(r"\bsekretaris\s+(?:prodi|jurusan)\b", re.IGNORECASE), "Sekprodi"),
+    (
+        re.compile(
+            r"\b(?:beridi\w*|berdiri\w*|didirikan|terbentuk\w*|tanggal\s+lahir\w*|tahun\s+lahir\w*|"
+            r"hari\s+lahir\w*|ulang\s+tahun)\b",
+            re.IGNORECASE,
+        ),
+        "berdiri sejarah tahun berdiri tanggal lahir dies natalis",
+    ),
     (re.compile(r"\b(?:prodi|jurusan)\b", re.IGNORECASE), "program studi"),
     (re.compile(r"\b(?:alamat|alamatnya|lokasi|lokasinya|letak)\b", re.IGNORECASE), "alamat beralamat lokasi"),
     (re.compile(r"\bbayar\b", re.IGNORECASE), "pembayaran bayar"),
     (re.compile(r"\bdata\s+sains\b", re.IGNORECASE), "Sains Data"),
+    (re.compile(r"\b(?:fakultas\s+)?saintek\b", re.IGNORECASE), "FST Fakultas Sains dan Teknologi"),
+    (re.compile(r"\bsisfo\b", re.IGNORECASE), "Sistem Informasi"),
+    (re.compile(r"\bilkom\b", re.IGNORECASE), "Ilmu Komunikasi"),
     (re.compile(r"\b(?:daftar\s+kuliah|pendaftaran\s+mahasiswa|masuk\s+uinsa|daftar\s+uinsa)\b", re.IGNORECASE), "pendaftaran PMB jalur masuk"),
     (re.compile(r"\b(?:biaya\s+kuliah|uang\s+kuliah)\b", re.IGNORECASE), "UKT Uang Kuliah Tunggal biaya"),
     (re.compile(r"(?<!fakultas\s)\bsains\s+dan\s+teknologi\b", re.IGNORECASE), "Fakultas Sains dan Teknologi"),

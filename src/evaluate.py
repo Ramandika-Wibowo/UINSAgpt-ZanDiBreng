@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import re
 import string
@@ -18,7 +19,7 @@ from src.rag_engine import (
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_TEST_FILE = PROJECT_ROOT / "data" / "dataset" / "test.jsonl"
+DEFAULT_TEST_FILE = PROJECT_ROOT / "data" / "dataset" / "Dataset_Uinsa12.csv"
 
 
 def normalize_answer(text: str) -> str:
@@ -94,9 +95,25 @@ def compute_rouge_l(prediction: str, ground_truth: str) -> float:
 
 
 def load_jsonl(path: Path) -> list[dict[str, Any]]:
-    """Memuat seluruh baris valid dari file JSONL."""
+    """Memuat baris uji dari file JSONL atau CSV (partisi Testing untuk format Dataset_Uinsa*.csv)."""
     if not path.is_file():
         raise FileNotFoundError(f"File dataset tidak ditemukan: {path}")
+
+    if path.suffix.lower() == ".csv":
+        with path.open("r", encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.DictReader(f))
+        if any("partition" in r for r in rows):
+            rows = [r for r in rows if r.get("partition") == "Testing"]
+        return [
+            {
+                "id": r.get("id", f"csv_{i}"),
+                "question": r["question"],
+                "answer": r.get("answer") or r.get("target_text", ""),
+                "context": r.get("context", ""),
+                "is_negative": str(r.get("is_negative", "False")).lower() == "true",
+            }
+            for i, r in enumerate(rows, start=1)
+        ]
 
     records: list[dict[str, Any]] = []
     with path.open("r", encoding="utf-8") as f:
