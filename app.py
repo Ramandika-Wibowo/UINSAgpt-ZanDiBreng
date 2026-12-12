@@ -1,4 +1,4 @@
-"""Antarmuka Chatbot Streamlit UinsaGPT bergaya Glassmorphism Hijau (Hybrid RAG + IndoT5-base V12)."""
+"""Antarmuka Chatbot Streamlit UINsaGPT bergaya Minimalist Retro Pixel Art (Hybrid RAG + IndoT5-base V14)."""
 
 from __future__ import annotations
 
@@ -14,10 +14,18 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.pixel_theme import (
+    PIXEL_THEME_CSS,
+    build_animated_background,
+    pixel_mascot_html,
+    pixel_sidebar_grass_html,
+    pixel_sparkle_left_html,
+    pixel_sparkle_right_html,
+)
 from src.rag_engine import UinsaGPTEngine
 
 st.set_page_config(
-    page_title="UinsaGPT — Asisten informasi UINSA Surabaya",
+    page_title="UINsaGPT — Asisten Informasi UINSA Surabaya",
     page_icon=":material/school:",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -30,154 +38,22 @@ SUGGESTIONS: dict[str, str] = {
     ":material/payments: UKT & Tarisa": "Bagaimana cara bayar UKT lewat Tarisa dan apakah ada IPI/SPI?",
 }
 
-GLASS_THEME_CSS = """
-<style>
-/* Latar belakang gelap obsidian dengan pendar aurora hijau zamrud khas UINSA (referensi Opera Neon) */
-.stApp {
-    background:
-        radial-gradient(ellipse 46% 38% at 54% 46%, rgba(16, 185, 129, 0.24) 0%, rgba(5, 150, 105, 0.11) 42%, transparent 74%),
-        radial-gradient(circle 340px at 42% 58%, rgba(52, 211, 153, 0.14) 0%, transparent 70%),
-        radial-gradient(circle 420px at 66% 32%, rgba(6, 78, 59, 0.30) 0%, transparent 72%),
-        #030A07;
-    background-attachment: fixed;
-}
 
-.stApp > header {
-    background: transparent !important;
-}
-
-/* Sidebar kaca hijau gelap transparan */
-section[data-testid="stSidebar"] {
-    background: linear-gradient(180deg, rgba(4, 18, 12, 0.78) 0%, rgba(3, 12, 8, 0.86) 100%) !important;
-    backdrop-filter: blur(22px) saturate(150%);
-    -webkit-backdrop-filter: blur(22px) saturate(150%);
-    border-right: 1px solid rgba(52, 211, 153, 0.16);
-}
-
-/* Kartu status glassmorphism di sidebar */
-.st-key-sidebar_status_card,
-.st-key-sidebar_retriever_card {
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.10) 0%, rgba(6, 44, 30, 0.45) 100%);
-    backdrop-filter: blur(18px) saturate(145%);
-    -webkit-backdrop-filter: blur(18px) saturate(145%);
-    border: 1px solid rgba(52, 211, 153, 0.22);
-    border-radius: 14px;
-    padding: 0.85rem 0.95rem;
-    box-shadow: inset 0 1px 0 rgba(167, 243, 208, 0.10), 0 8px 24px rgba(0, 0, 0, 0.28);
-}
-
-.st-key-reset_chat_btn button {
-    background: rgba(16, 185, 129, 0.10) !important;
-    border: 1px solid rgba(52, 211, 153, 0.28) !important;
-    color: #D1FAE5 !important;
-    backdrop-filter: blur(12px);
-    transition: all 0.2s ease;
-}
-
-.st-key-reset_chat_btn button:hover {
-    background: rgba(16, 185, 129, 0.22) !important;
-    border-color: rgba(110, 231, 183, 0.55) !important;
-    box-shadow: 0 0 18px rgba(16, 185, 129, 0.24);
-}
-
-/* Top bar tipis ala Opera Neon */
-.neon-topbar {
-    text-align: center;
-    letter-spacing: 0.24em;
-    font-size: 0.74rem;
-    font-weight: 600;
-    color: rgba(167, 243, 208, 0.78);
-    text-transform: uppercase;
-    margin-bottom: 0.5rem;
-}
-
-/* Hero tengah saat chat kosong */
-.st-key-neon_hero_shell {
-    max-width: 760px;
-    margin: 7.5vh auto 0 auto;
-    padding: 2.2rem 2rem 1.8rem 2rem;
-    border-radius: 24px;
-    background: linear-gradient(145deg, rgba(12, 34, 24, 0.42) 0%, rgba(4, 15, 10, 0.56) 100%);
-    backdrop-filter: blur(26px) saturate(165%);
-    -webkit-backdrop-filter: blur(26px) saturate(165%);
-    border: 1px solid rgba(52, 211, 153, 0.22);
-    box-shadow:
-        0 24px 64px rgba(0, 0, 0, 0.55),
-        0 0 80px rgba(16, 185, 129, 0.16),
-        inset 0 1px 0 rgba(167, 243, 208, 0.14);
-}
-
-.neon-hero-title {
-    text-align: center;
-    font-size: clamp(1.65rem, 3vw, 2.25rem);
-    font-weight: 500;
-    letter-spacing: -0.02em;
-    color: #F0FDF4;
-    margin: 0.25rem 0 0.4rem 0;
-}
-
-.neon-hero-sub {
-    text-align: center;
-    font-size: 0.92rem;
-    color: rgba(167, 243, 208, 0.78);
-    margin-bottom: 1.35rem;
-}
-
-/* Input chat bergaya frosted emerald glass pill dengan tombol kirim hijau menyala */
-.st-key-hero_chat_input [data-testid="stChatInput"],
-.st-key-bottom_chat_input [data-testid="stChatInput"] {
-    background: rgba(8, 24, 17, 0.68) !important;
-    backdrop-filter: blur(22px) saturate(160%) !important;
-    -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
-    border: 1px solid rgba(52, 211, 153, 0.32) !important;
-    border-radius: 18px !important;
-    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(167, 243, 208, 0.12) !important;
-}
-
-.st-key-hero_chat_input [data-testid="stChatInput"]:focus-within,
-.st-key-bottom_chat_input [data-testid="stChatInput"]:focus-within {
-    border-color: rgba(52, 211, 153, 0.72) !important;
-    box-shadow: 0 0 26px rgba(16, 185, 129, 0.28), inset 0 1px 0 rgba(167, 243, 208, 0.20) !important;
-}
-
-.st-key-hero_chat_input [data-testid="stChatInputSubmitButton"],
-.st-key-bottom_chat_input [data-testid="stChatInputSubmitButton"] {
-    background: linear-gradient(135deg, #10B981 0%, #059669 100%) !important;
-    color: #FFFFFF !important;
-    border-radius: 999px !important;
-    box-shadow: 0 4px 14px rgba(16, 185, 129, 0.42);
-}
-
-/* Kartu gelembung chat glassmorphism untuk percakapan aktif */
-[class*="st-key-chat_bubble_assistant_"] {
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.09) 0%, rgba(7, 24, 17, 0.66) 100%);
-    backdrop-filter: blur(18px) saturate(145%);
-    -webkit-backdrop-filter: blur(18px) saturate(145%);
-    border: 1px solid rgba(52, 211, 153, 0.20);
-    border-radius: 16px;
-    padding: 0.9rem 1.1rem 0.65rem 1.1rem;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(167, 243, 208, 0.08);
-}
-
-[class*="st-key-chat_bubble_user_"] {
-    background: rgba(16, 185, 129, 0.14);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(52, 211, 153, 0.30);
-    border-radius: 16px;
-    padding: 0.75rem 1.05rem;
-}
-
-.st-key-hero_suggestions_box {
-    margin-top: 0.95rem;
-}
-</style>
-"""
+def _get_engine_cache_sig() -> str:
+    """Signature file indeks & model agar cache_resource otomatis segar saat vectorstore/model diperbarui."""
+    parts: list[str] = []
+    for rel in ("vectorstore/index_meta.json", "models/uinsagpt_model/config.json"):
+        p = PROJECT_ROOT / rel
+        if p.is_file():
+            st_stat = p.stat()
+            parts.append(f"{rel}:{st_stat.st_mtime_ns}:{st_stat.st_size}")
+    return "|".join(parts)
 
 
 @st.cache_resource(show_spinner="Memuat UinsaGPT Engine & indeks referensi...")
-def load_uinsagpt_engine(force_mock: bool = False) -> UinsaGPTEngine:
+def load_uinsagpt_engine(force_mock: bool = False, cache_sig: str = "") -> UinsaGPTEngine:
     """Memuat model IndoT5 dan indeks FAISS/BM25 sekali saja menggunakan cache_resource."""
+    _ = cache_sig
     return UinsaGPTEngine(force_mock=force_mock)
 
 
@@ -213,10 +89,10 @@ def _render_sources_expander(sources: list[dict[str, Any]], msg_id: str) -> None
 
 
 def _render_chat_message(msg: dict[str, Any], idx: int) -> None:
-    """Merender satu pesan percakapan dalam wadah glassmorphism hijau."""
+    """Merender satu pesan percakapan dalam wadah retro pixel-art."""
     msg_id = msg.get("id") or f"idx_{idx}"
     role = msg["role"]
-    avatar = ":material/person:" if role == "user" else ":material/auto_awesome:"
+    avatar = ":material/person:" if role == "user" else ":material/smart_toy:"
     bubble_key = f"chat_bubble_user_{msg_id}" if role == "user" else f"chat_bubble_assistant_{msg_id}"
 
     with st.chat_message(role, avatar=avatar):
@@ -228,20 +104,24 @@ def _render_chat_message(msg: dict[str, Any], idx: int) -> None:
 
 def main() -> None:
     _init_session_state()
-    st.html(GLASS_THEME_CSS)
+    st.html(PIXEL_THEME_CSS)
+    st.html(build_animated_background())
 
-    # Sidebar Kontrol & Status Model bergaya glassmorphism hijau
+    # Sidebar Kontrol & Status Model bergaya retro pixel-art
     with st.sidebar:
-        st.markdown("### :material/school: UinsaGPT")
+        st.html(
+            f'<div class="pixel-brand-row">{pixel_mascot_html()}'
+            '<div class="pixel-brand-title">UIN<span>sa</span>GPT</div></div>'
+        )
         st.caption(
-            "Asisten informasi akademik & kampus UIN Sunan Ampel Surabaya"
+            "Asisten Informasi Akademik & Kampus UIN Sunan Ampel Surabaya"
         )
 
         st.space("small")
         mode_choice = st.segmented_control(
             "Mode inferensi",
-            options=["Fine-tuned V12", "Mock ekstraktif"],
-            default="Fine-tuned V12",
+            options=["Fine-tuned V14", "Mock ekstraktif"],
+            default="Fine-tuned V14",
             selection_mode="single",
             required=True,
             width="stretch",
@@ -250,7 +130,7 @@ def main() -> None:
         )
         force_mock = (mode_choice == "Mock ekstraktif")
 
-        engine = load_uinsagpt_engine(force_mock=force_mock)
+        engine = load_uinsagpt_engine(force_mock=force_mock, cache_sig=_get_engine_cache_sig())
         status = engine.get_status()
 
         with st.container(key="sidebar_status_card"):
@@ -260,11 +140,11 @@ def main() -> None:
                 st.caption(status["status_reason"])
             else:
                 st.badge(
-                    f"Active Model V12 ({status['device'].upper()})",
+                    f"Active Model V14 ({status['device'].upper()})",
                     icon=":material/verified:",
                     color="green",
                 )
-                st.caption("Basis data resmi uinsa.ac.id & lecturer.uinsa.ac.id · 12 dokumen.")
+                st.caption("Basis data resmi UINSA, Kemenag, & SNPMB · 15 dokumen.")
 
         retriever_labels = {
             "hybrid_rrf": "Hybrid FAISS + BM25 RRF",
@@ -287,7 +167,7 @@ def main() -> None:
             value=2,
             step=1,
             key="top_k_slider",
-            help="Disarankan 1-2 agar konteks selaras dengan pelatihan IndoT5 V12 (maks 768 token).",
+            help="Disarankan 1-2 agar konteks selaras dengan pelatihan IndoT5 V14 (maks 768 token).",
         )
 
         st.button(
@@ -298,19 +178,30 @@ def main() -> None:
             key="reset_chat_btn",
             on_click=_reset_chat,
         )
+        st.html(pixel_sidebar_grass_html())
 
-    # Header atas minimalis ala Opera Neon
-    st.html('<div class="neon-topbar">UINSAGPT · HYBRID RAG + INDOT5 V12</div>')
+    # Header atas minimalis retro pixel-art
+    st.html(
+        '<div class="pixel-topbar-wrap">'
+        '<div class="pixel-topbar">'
+        '<span class="accent-green">UINsaGPT</span> · Hybrid RAG + IndoT5 '
+        '<span class="accent-cyan">V14</span>'
+        "</div></div>"
+    )
 
     prompt: str | None = None
     hero_slot = st.empty()
 
     if not st.session_state.messages:
-        # Layar awal terpusat ala Opera Neon dengan kartu kaca hijau menyala
-        with hero_slot.container(key="neon_hero_shell"):
+        # Layar awal terpusat bergaya arkade 8-bit dengan Twin Towers di latar bawah
+        with hero_slot.container(key="pixel_hero_shell"):
             st.html(
-                '<div class="neon-hero-title">Ada yang bisa saya bantu seputar UINSA?</div>'
-                '<div class="neon-hero-sub">Tanyakan pimpinan, fakultas, prodi, gelar lulusan, akreditasi, UKT/PMB, hingga direktori dosen resmi.</div>'
+                '<div class="pixel-welcome-card">'
+                f"{pixel_sparkle_left_html()}"
+                f"{pixel_sparkle_right_html()}"
+                '<div class="pixel-welcome-title">Ada yang bisa saya bantu<br>seputar <span class="accent-uinsa">UINSA</span>?</div>'
+                '<div class="pixel-welcome-sub">Tanyakan pimpinan, fakultas, prodi, gelar lulusan, akreditasi, UKT/PMB, hingga direktori dosen resmi.</div>'
+                "</div>"
             )
             typed_hero = st.chat_input(
                 "Tanyakan sesuatu tentang UINSA Surabaya...",
@@ -352,7 +243,7 @@ def main() -> None:
         _render_chat_message(st.session_state.messages[-1], len(st.session_state.messages) - 1)
 
         bot_msg_id = uuid.uuid4().hex[:10]
-        with st.chat_message("assistant", avatar=":material/auto_awesome:"):
+        with st.chat_message("assistant", avatar=":material/smart_toy:"):
             with st.spinner("Menelusuri dokumen resmi UINSA dan menyusun jawaban..."):
                 result = engine.ask(
                     question=prompt,

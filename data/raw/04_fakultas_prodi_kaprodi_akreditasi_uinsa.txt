@@ -65,13 +65,13 @@ Fakultas Dakwah dan Komunikasi (FDK) di Kampus 1 Ahmad Yani menyelenggarakan pro
 Fakultas Sains dan Teknologi (FST) di Kampus 2 Gunung Anyar menyelenggarakan 7 prodi S1 dan 2 prodi Magister (S2) beserta Kaprodi dan Sekretaris Prodi (Sekprodi) berikut:
 - S1 Sistem Informasi - Kaprodi: Mujib Ridwan, S.Kom., M.T.; Sekprodi: Khalid, M.Kom.
 - S1 Teknik Sipil - Kaprodi: Mega Ayundya Widiastuti, M.Eng. (sebelumnya menjabat Sekprodi Teknik Sipil mendampingi Arqowi Pribadi, M.Eng.).
-- S1 Teknik Lingkungan - Kaprodi: Ir. Shinfi Wazna Auvaria, M.T.
+- S1 Teknik Lingkungan - Kaprodi (pelantikan 23 November 2026): Dr. Rhenny Ratnawati, S.T., M.T. (sebelumnya Ir. Shinfi Wazna Auvaria, M.T.).
 - S1 Arsitektur - Kaprodi: Dr. Rita Ernawati, M.T.; Sekprodi: Arfiani Syari'ah, M.T.
 - S1 Biologi - Kaprodi: Atiqoh Zummah, S.Si., M.Sc. (sebelumnya menjabat Sekprodi Biologi mendampingi Esti Tyastirin, M.KM.).
 - S1 Matematika - Kaprodi: Putroue Keumala Intan, M.Si.; Sekprodi: Nurissaidah Ulinnuha, M.Kom.
-- S1 Ilmu Kelautan - Kaprodi: Andik Dwi Muttaqin, M.T.; Sekprodi: Wiga Alif Violando, M.P.
-- S2 Magister Sains Data - Kaprodi: Dr. Eng. Anang Kunaefi, S.Kom., M.Kom.; Sekprodi (pelantikan Maret 2026): Mujib Ridwan, S.Kom., M.T.
-- S2 Magister Pengelolaan Sumberdaya Alam dan Lingkungan (PSDAL) - Kaprodi: Dr. Ir. Parmo, S.T., M.T.
+- S1 Ilmu Kelautan - Kaprodi (pelantikan 23 November 2026): Misbakhul Munir, S.Si., M.Kes. (sebelumnya Andik Dwi Muttaqin, M.T.); Sekprodi: Wiga Alif Violando, M.P.
+- S2 Magister Sains Data - Kaprodi: Dr. Eng. Anang Kunaefi, S.Kom., M.Kom.; Sekprodi (pelantikan 23 November 2026): Dr. Yuniar Farida, M.T.
+- S2 Magister Pengelolaan Sumberdaya Alam dan Lingkungan (PSDAL) - Kaprodi (pelantikan 23 November 2026): Dr. Andik Dwi Muttaqin, S.T., M.T. (sebelumnya Dr. Ir. Parmo, S.T., M.T.).
 
 8. Program Studi, Kaprodi, dan Sekprodi Fakultas Psikologi dan Kesehatan (FPK) serta FISIP
 (Unit: Universitas; Topik: Program_Studi)
@@ -103,3 +103,17 @@ Pascasarjana UINSA di Kampus 1 Ahmad Yani mengelola Magister (S2) Studi Islam (S
 - Akreditasi Institusi: UINSA meraih peringkat akreditasi institusi Unggul berdasarkan SK BAN-PT No. 1877/SK/BAN-PT/Ak.Ppj/PT/X/2024 yang berlaku hingga 10 April 2029.
 - Contoh Prodi Berakreditasi Unggul BAN-PT/LAM: S1 Sejarah Peradaban Islam (SPI), S1 Bahasa dan Sastra Arab (BSA), S1 Sastra Inggris, S1 Hukum Ekonomi Syariah (HES), S1 Hukum Pidana Islam (HPI), S1 Ilmu Hukum, S1 Bimbingan Konseling Islam (BKI), S1 Komunikasi dan Penyiaran Islam (KPI), S1 Manajemen Dakwah (MD), S1 Ilmu Ekonomi, S2 Ekonomi Syariah, dan S3 Ekonomi Syariah (daftar lengkap tersedia di ppid.uinsa.ac.id/daftar-akreditasi-program-studi/).
 - Akreditasi Internasional: Melalui LPM, UINSA menerapkan kurikulum Outcome-Based Education (OBE) dan menyiapkan asesmen akreditasi internasional bereputasi FIBAA serta ASIIN.
+
+12. Daftar Lengkap 9 Kepala Laboratorium (Kalab) Fakultas UINSA Periode 2026-2030
+(Unit: Universitas; Topik: Kepala_Laboratorium)
+Berdasarkan pelantikan resmi 165 pejabat akademik UINSA Surabaya pada Senin, 23 November 2026 (sumber: uinsa.ac.id), daftar lengkap 9 Kepala Laboratorium (Kalab / Ketua Lab) fakultas periode 2026-2030 adalah sebagai berikut:
+- Kepala Laboratorium Fakultas Sains dan Teknologi (FST / Saintek): Yuanita Rachmawati, M.Sc.
+- Kepala Laboratorium Fakultas Syariah dan Hukum (FSH): Zainatul Ilmiyah, M.H.
+- Kepala Laboratorium Fakultas Ushuluddin dan Filsafat (FUF): Dr. Nasruddin, S.Pd., M.A.
+- Kepala Laboratorium Fakultas Tarbiyah dan Keguruan (FTK / FTIK): Muhammad Syahru Ahmad S., S.Pd., M.Pd.
+- Kepala Laboratorium Fakultas Dakwah dan Komunikasi (FDK): Dr. Arif Ainur Rofiq, S.Sos.I., S.Pd., M.Pd., Kons.
+- Kepala Laboratorium Fakultas Adab dan Humaniora (FAHUM / FAH): Dr. Siti Rumilah, S.Pd., M.Pd.
+- Kepala Laboratorium Fakultas Ekonomi dan Bisnis Islam (FEBI): Hanafi Adi Putranto, S.Si., S.E., M.Si.
+- Kepala Laboratorium Fakultas Psikologi dan Kesehatan (FPK): Nova Lusiana, M.Keb.
+- Kepala Laboratorium Fakultas Ilmu Sosial dan Politik (FISIP): Dr. Zudan Rosyidi, S.S., M.A.
+Catatan: Fakultas Kedokteran (FK) merupakan fakultas baru (diluncurkan 2025) sehingga tidak termasuk dalam 9 Kepala Laboratorium yang dilantik pada 23 November 2026.

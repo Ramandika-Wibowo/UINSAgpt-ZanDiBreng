@@ -1,32 +1,38 @@
 # UinsaGPT — Chatbot Tanya-Jawab Informasi UINSA Surabaya
 
-**UinsaGPT** adalah sistem tanya-jawab (*Question Answering*) domain informasi **Universitas Islam Negeri Sunan Ampel (UINSA) Surabaya** berbasis **Fine-Tuned `Wikidepia/IndoT5-base` (Model V12)** dan **Hybrid RAG** (**FAISS** dense vector + **BM25** lexical search dengan **Reciprocal Rank Fusion / RRF**) serta antarmuka **Streamlit**.
+**UinsaGPT** adalah sistem tanya-jawab (*Question Answering*) domain informasi **Universitas Islam Negeri Sunan Ampel (UINSA) Surabaya** berbasis **Fine-Tuned `Wikidepia/IndoT5-base` (Model V14)** dan **Hybrid RAG** (**FAISS** dense vector + **BM25** lexical search dengan **Reciprocal Rank Fusion / RRF**) serta antarmuka **Streamlit** bergaya *Minimalist Retro Pixel Art*.
 
 ---
 
-## Arsitektur & Fitur Utama (V12)
+## Arsitektur & Fitur Utama (V14)
 
-1. **Basis Pengetahuan Resmi 12 Dokumen (`data/raw/` → 142 Chunk)**
-   - Bersumber dari `uinsa.ac.id` dan direktori dosen `lecturer.uinsa.ac.id`: profil & sejarah universitas, jajaran Rektorat & Biro, Dekanat 10 Fakultas + Pascasarjana, 78+ Prodi lengkap beserta Kaprodi & Sekprodi, lokasi Kampus 1 A. Yani & Kampus 2 Gunung Anyar, PMB/UKT/Tarisa/beasiswa, pedoman akademik & ekosistem digital, fasilitas/Ma'had/UKM, tanggal lahir & tahun berdiri universitas/fakultas/prodi, direktori 824+ dosen & Guru Besar, gelar akademik & profil lulusan (*Integrated Twin Towers: Smart, Pious, and Honorable*), akreditasi prodi, Turnitin, bebas pustaka, yudisium, IO UINSA, dan Satgas PPKS.
+1. **Basis Pengetahuan 15 Dokumen Multi-Sumber (`data/raw/` → 251 Chunk)**
+   - Bersumber dari `uinsa.ac.id`, direktori profil resmi `uinsa.ac.id/dosen` (713 profil pendidikan & spesialisasi dosen), Kemenag RI, LPDP, SNPMB, dan rujukan publik transportasi/peringkat kampus: profil & sejarah 1961–2013, 11 periode Rektor, jajaran Rektorat & Biro, Dekanat 10 Fakultas + Pascasarjana, 78+ Prodi lengkap (Kaprodi, Sekprodi, Kepala Laboratorium), lokasi & transportasi Suroboyo Bus Kampus 1 & 2, jalur PMB lengkap (SNBP, SNBT, SPAN-PTKIN, UM-PTKIN, Mandiri), UKT/Tarisa, Beasiswa BIB Kemenag–LPDP & KIP-K, layanan IT/PUSTIPD, SKEK/SKPI, ULT, banding UKT/cuti, direktori dosen terpadu 73 Prodi, gelar akademik & profil lulusan, serta akreditasi prodi.
 2. **Preprocessing & Normalisasi Domain UINSA (`src/text_utils.py`)**
-   - Pembersihan teks otomatis, ekspansi dua arah 80+ singkatan/alias kampus (`FST`/`Saintek`, `FEBI`, `FTK`/`FTIK`, `FSH`, `FDK`, `FUF`, `FAHUM`, `FPK`, `FISIP`, `FK`, `Sisfo`, `Ilkom`, `SIAKAD`, `Tarisa`, `MBKM`, `OBE`, `PPKS`, dll.), dan chunking berbasis bagian.
+   - Pembersihan teks otomatis (termasuk normalisasi apostrof seperti `syari'ah → syariah`), ekspansi dua arah 90+ singkatan/alias kampus (`FST`/`Saintek`, `FEBI`, `FTK`/`FTIK`, `FSH`, `FDK`, `FUF`, `FAHUM`, `FPK`, `FISIP`, `FK`, `Sisfo`, `Ilkom`, `SIAKAD`, `Tarisa`, `SKEK`, `SKPI`, `BIB`, `PUSTIPD`, `Kalab`, `KTM`, dll.), dan chunking berbasis bagian.
 3. **Hybrid Retrieval + Anti-Halusinasi (`src/build_index.py` & `src/rag_engine.py`)**
-   - **FAISS** (`intfloat/multilingual-e5-small`) + **BM25Okapi** digabung via **RRF** (`rrf_k=5`, bobot BM25 `2.5x`) dengan prioritas topik dan pemfokus konteks otomatis untuk daftar Kaprodi/Sekprodi, gelar per prodi, serta UKT FK.
-   - **Guard Anti-Halusinasi:** menolak kueri kampus luar, prodi fiktif, data privat/PII, dan rincian tarif yang tidak dipublikasikan dengan *"Informasi tidak tersedia pada dokumen referensi UINSA."*
-4. **Fine-Tuned IndoT5-base V12 (`notebooks/finetuning_indoT5_UINSAGPT_v12.ipynb`)**
-   - Dilatih pada `data/dataset/Dataset_Uinsa12.csv` (**1.851 baris**; `Training: 1.507`, `Validation: 175`, `Testing: 169`) dengan `suppress_tokens` untuk `<extra_id_0..99>` dan `no_repeat_ngram_size=5` di `generation_config.json`.
-   - **Mock Mode Otomatis:** jika bobot belum dipasang di `models/uinsagpt_model/`, aplikasi tetap dapat dijalankan dalam simulasi ekstraktif lokal.
+   - **FAISS** (`intfloat/multilingual-e5-small`) + **BM25Okapi** digabung via **RRF** (`rrf_k=5`, bobot BM25 `2.5x`) dengan prioritas topik, penjaminan daftar terstruktur utuh (Kaprodi/Sekprodi, daftar dosen per prodi, daftar prodi per fakultas), dan penguncian profil pendidikan dosen.
+   - **Guard Anti-Halusinasi:** menolak kueri kampus luar, prodi/jabatan fiktif, data privat/PII, dan rincian tarif yang tidak dipublikasikan dengan *"Informasi tidak tersedia pada dokumen referensi UINSA."*
+4. **Fine-Tuned IndoT5-base V14 (`notebooks/finetuning_indoT5_UINSAGPT_v14.ipynb`)**
+   - Dilatih pada `data/dataset/Dataset_Uinsa14.csv` (**3.577 baris**; seimbang ~23–25% contoh negatif anti-halusinasi) dengan `suppress_tokens` untuk `<extra_id_0..99>` dan `no_repeat_ngram_size=5` di `generation_config.json`.
+   - **Antarmuka Retro Pixel Art (`app.py`, `src/pixel_theme.py`, `DESIGN.md`):** latar animasi langit malam 8-bit, UINSA Twin Towers, awan/bintang bergerak ringan, serta **Mock Mode Otomatis** bila bobot lokal belum dipasang.
 
 ---
 
 ## Ringkasan Evaluasi Model (Partisi Testing Colab)
 
-| Versi | Dokumen | Best Val Loss | SacreBLEU | ROUGE-L (%) | Token F1 Positif (%) | Token F1 Singkat (%) | Recall Faktual (%) |
+| Versi | Dokumen / Chunk | Best Val Loss | Exact Match (%) | SacreBLEU | ROUGE-L (%) | Token F1 Positif (%) | Token F1 Singkat (%) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| V8 | 8 | 1.5453 | 29.97 | 39.80 | 49.12 | 54.10 | ~88.00 |
-| V9 | 8 | 1.5108 | 30.06 | 40.68 | 49.99 | 56.97 | 91.87 |
-| V11 | 10 | 1.0282 | 34.96 | 42.15 | 57.33 | 49.63 | 100.00 |
-| **V12 (Aktif)** | **12** | **0.7278** | **37.78** | **43.33** | **61.23** | **60.17** | **100.00** |
+| V8 | 8 / 46 | 1.5453 | - | 29.97 | 39.80 | 49.12 | 54.10 |
+| V9 | 8 / 46 | 1.5108 | - | 30.06 | 40.68 | 49.99 | 56.97 |
+| V11 | 10 / 130 | 1.0282 | - | 34.96 | 42.15 | 57.33 | 49.63 |
+| V12 | 12 / 142 | 0.7278 | - | 37.78 | 43.33 | 61.23 | 60.17 |
+| V13 | 13 / 227 | 0.5315 | 9.95 | 38.75 | 47.65 | 62.25 | 64.02 |
+| **V14 (Aktif)** | **15 / 251** | **0.4082** | **24.25** | **42.90** | **53.89** | **68.65** | **68.63** |
+
+**Metrik Klasifikasi & RAG End-to-End V14 (`n=334`):**
+- **Klasifikasi:** Accuracy `70.06%` · Precision `75.59%` · Recall `88.84%` · F1-Score `81.68%` · ROC-AUC `66.05%`
+- **RAG (`251` chunk):** Context Precision@3 `94.32%` · Context Recall@3 `94.55%` · Faithfulness `95.46%` · Answer Relevance `78.20%`
 
 ---
 
@@ -34,24 +40,28 @@
 
 ```text
 uinsagpt/
-├── app.py                                   # Antarmuka web Streamlit (Model V12)
+├── app.py                                   # Antarmuka web Streamlit Retro Pixel Art (Model V14)
+├── DESIGN.md                                # Spesifikasi visual Minimalist Retro Pixel Art
+├── .streamlit/config.toml                   # Konfigurasi tema & font Streamlit
 ├── data/
-│   ├── raw/                                 # 12 dokumen resmi UINSA (.txt)
+│   ├── raw/                                 # 15 dokumen referensi resmi UINSA & multi-sumber (.txt)
 │   └── dataset/
-│       └── Dataset_Uinsa12.csv              # Dataset QA final V12 (1.851 baris)
+│       └── Dataset_Uinsa14.csv              # Dataset QA final V14 (3.577 baris)
 ├── models/
-│   └── uinsagpt_model/.gitkeep              # Lokasi ekstrak bobot uinsagpt_model_v12.zip
+│   └── uinsagpt_model/.gitkeep              # Lokasi ekstrak bobot uinsagpt_model_v14.zip
 ├── notebooks/
-│   └── finetuning_indoT5_UINSAGPT_v12.ipynb # Notebook fine-tuning & evaluasi Colab V12
+│   └── finetuning_indoT5_UINSAGPT_v14.ipynb # Notebook fine-tuning & 20 metrik evaluasi Colab V14
 ├── src/
 │   ├── __init__.py
+│   ├── pixel_theme.py                       # Tema CSS & aset animasi 8-bit Twin Towers
 │   ├── text_utils.py
 │   ├── build_index.py
 │   ├── rag_engine.py
 │   └── evaluate.py
 ├── tests/
-│   └── test_rag_guards.py                   # Tes regresi guard RAG & normalisasi
-├── vectorstore/                             # Indeks Hybrid FAISS + BM25 (142 chunk)
+│   ├── test_rag_guards.py                   # Tes regresi guard RAG & normalisasi
+│   └── test_ui_app.py                       # Tes headless AppTest antarmuka Streamlit
+├── vectorstore/                             # Indeks Hybrid FAISS + BM25 (251 chunk)
 ├── requirements.txt
 ├── requirements_colab.txt
 └── README.md
@@ -67,8 +77,8 @@ uinsagpt/
    .\.venv\Scripts\Activate.ps1
    pip install -r requirements.txt
    ```
-2. **Pasang bobot model hasil Colab V12** *(bobot `.safetensors` tidak disertakan di GitHub karena melebihi batas 100 MB)*:
-   - Latih via `notebooks/finetuning_indoT5_UINSAGPT_v12.ipynb` di Google Colab (GPU T4/A100) lalu ekstrak `uinsagpt_model_v12.zip` ke `models/uinsagpt_model/`.
+2. **Pasang bobot model hasil Colab V14** *(bobot `.safetensors` tidak disertakan di GitHub karena melebihi batas 100 MB)*:
+   - Latih via `notebooks/finetuning_indoT5_UINSAGPT_v14.ipynb` di Google Colab (GPU T4/A100) lalu ekstrak 6 file model dari `uinsagpt_model_v14.zip` ke `models/uinsagpt_model/`.
    - *(Opsional)* Tanpa bobot pun aplikasi tetap bisa dibuka dalam **Mock Mode**.
 3. **Bangun ulang indeks RAG (bila dokumen `data/raw/` diubah):**
    ```powershell
@@ -77,6 +87,7 @@ uinsagpt/
 4. **Jalankan uji regresi & evaluasi:**
    ```powershell
    python tests/test_rag_guards.py
+   python tests/test_ui_app.py
    python -m src.evaluate --mock --max-samples 20
    ```
 5. **Jalankan aplikasi Streamlit:**

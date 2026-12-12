@@ -12,6 +12,7 @@ from src.rag_engine import (
     _clean_generated_answer,
     _enrich_followup_query,
     _focus_context_for_query,
+    _format_complete_structured_list,
     _is_grounded_in_context,
     _normalize_question_for_generation,
 )
@@ -87,6 +88,61 @@ def run_all_tests() -> None:
     assert "Smart, Pious, and Honorable" in focused_univ, f"Profil lulusan universitas terbuang: {focused_univ}"
     focused_si_deg = _focus_context_for_query("gelar lulusan sistem informasi", univ_plus_fst.split("2. Gelar", 1)[1])
     assert "S.Kom." in focused_si_deg and "Teknik Lingkungan" not in focused_si_deg
+
+    # 7. V13 Guards: Ketua Lab (Kalab), Riwayat Pendidikan Dosen ('lulusan <nama>'), & Daftar Dosen Jamak
+    assert "kepala laboratorium" in _normalize_question_for_generation("ketua lab sains dan teknologi").lower()
+    assert "daftar dosen prodi" in _normalize_question_for_generation("siapa saja dosen sistem informasi uinsa").lower()
+    assert "riwayat pendidikan" in _normalize_question_for_generation("lulusan bayu adhi nugroho").lower()
+
+    # Guard wajib menolak Ketua Lab bila konteks hanya berisi daftar Kaprodi/Sekprodi (anti-halusinasi Khalid, M.Kom.)
+    assert not _is_grounded_in_context("Siapa Kepala Laboratorium Fakultas Sains dan Teknologi?", fst_ctx)
+    kalab_ctx = (
+        "12. Daftar Lengkap 9 Kepala Laboratorium (Kalab) Fakultas UINSA Periode 2026-2030\n"
+        "(Unit: Universitas; Topik: Kepala_Laboratorium)\n"
+        "- Kepala Laboratorium Fakultas Sains dan Teknologi (FST / Saintek): Yuanita Rachmawati, M.Sc.\n"
+        "- Kepala Laboratorium Fakultas Ilmu Sosial dan Politik (FISIP): Dr. Zudan Rosyidi, S.S., M.A."
+    )
+    assert _is_grounded_in_context("Siapa Kepala Laboratorium Fakultas Sains dan Teknologi?", kalab_ctx)
+    assert not _is_grounded_in_context("Siapa Kepala Laboratorium Fakultas Kedokteran (FK)?", kalab_ctx)
+    focused_kalab = _focus_context_for_query("ketua lab sains dan teknologi", kalab_ctx)
+    assert "Yuanita Rachmawati" in focused_kalab and "Zudan Rosyidi" not in focused_kalab
+
+    # Guard wajib menolak 'lulusan bayu adhi nugroho' bila konteks hanya daftar nama dosen tanpa Riwayat Pendidikan
+    dosen_list_ctx = (
+        "11. Daftar Dosen Prodi S1 Sistem Informasi (FST)\n"
+        "(Unit: FST; Topik: Direktori_Dosen)\n"
+        "Dosen tetap pada Prodi S1 Sistem Informasi (FST) meliputi: Faris Mushlihul Amin, M.Kom.; Bayu Adhi Nugroho, M.Kom., Ph.D."
+    )
+    assert not _is_grounded_in_context("Bagaimana riwayat pendidikan (lulusan) bayu adhi nugroho?", dosen_list_ctx)
+    prof_ctx = (
+        "1. Profil Riwayat Pendidikan dan Spesialisasi Dosen FST UINSA (Bagian 1)\n"
+        "(Unit: FST; Topik: Profil_Dosen)\n"
+        "- Yuanita Rachmawati, M.Sc. (Prodi: Biologi; Jabatan: Lektor) - Riwayat Pendidikan (Lulusan): S2 - Universitas Gadjah Mada; S1 - Universitas Negeri Surabaya; Spesialisasi Keilmuan: Genetika dan Biologi Molekular.\n"
+        "- Yunita Ardilla, S.Kom., M.MT (Prodi: Sistem Informasi) - Riwayat Pendidikan (Lulusan): S1 Teknik Informatika ITS; S2 Manajemen Teknologi Informasi ITS."
+    )
+    assert _is_grounded_in_context("Bagaimana riwayat pendidikan (lulusan) yuanita rachmawati?", prof_ctx)
+    assert not _is_grounded_in_context("Bagaimana riwayat pendidikan (lulusan) bayu adhi nugroho?", prof_ctx)
+    focused_prof = _focus_context_for_query("lulusan yuanita rachmawati", prof_ctx)
+    assert "Universitas Gadjah Mada" in focused_prof and "Yunita Ardilla" not in focused_prof
+
+    # 8. Jawaban daftar lengkap tidak boleh terpotong ('daftar dosen prodi sistem informasi', 'daftar kalab', 'prodi fst')
+    full_si_ans = _format_complete_structured_list("daftar dosen prodi sistem informasi", [{"text": dosen_list_ctx}])
+    assert full_si_ans is not None and "Faris Mushlihul Amin" in full_si_ans and "Bayu Adhi Nugroho" in full_si_ans
+    full_kalab_ans = _format_complete_structured_list("siapa saja kepala laboratorium uinsa", [{"text": kalab_ctx}])
+    assert full_kalab_ans is not None and "Yuanita Rachmawati" in full_kalab_ans and "Zudan Rosyidi" in full_kalab_ans
+    full_prodi_ans = _format_complete_structured_list("prodi fst", [{"text": fst_ctx}])
+    assert full_prodi_ans is not None and "S1 Sistem Informasi" in full_prodi_ans and "S2 Magister Sains Data" in full_prodi_ans
+
+    # 9. V14 Revisi Guards: syari'ah apostrophe normalization, SKEK anchor, & anti-hijack judul direktori dosen
+    assert "syariah" in tokenize_for_bm25("daftar dosen hukum ekonomi syari'ah")
+    assert not _is_grounded_in_context("apa itu skek uinsa", siakad_ctx)
+    assert _is_grounded_in_context("apa itu skek uinsa", "SKEK (Satuan Kredit Ekstrakurikuler) wajib minimal 60 poin untuk wisuda S1 UINSA.")
+    ars_ctx = (
+        "12. Daftar Dosen Prodi S1 Arsitektur (FST)\n"
+        "(Unit: FST; Topik: Direktori_Dosen)\n"
+        "Dosen tetap pada Prodi S1 Arsitektur (FST) meliputi: Arfiani Syari'ah, MT; Dr. Rita Ernawati, MT."
+    )
+    assert _format_complete_structured_list("daftar dosen hukum ekonomi syari'ah", [{"text": ars_ctx}]) is None
 
 
 if __name__ == "__main__":

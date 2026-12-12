@@ -132,9 +132,11 @@ _FOLLOWUP_PREFIX_RE = re.compile(
 )
 _STANDALONE_INTENT_RE = re.compile(
     r"\b(?:dekan|dekanat|kaprodi|ketua\s+pro(?:gram\s+)?studi|sekprodi|sekretaris\s+pro(?:di|gram\s+studi)|"
-    r"dosen|guru\s+besar|profesor|prodi|program\s+studi|jurusan|sejarah|berdiri\w*|beridi\w*|tanggal\s+lahir|"
-    r"alamat|lokasi|letak|biaya|ukt|tarif|beasiswa|cuti|syarat|kontak|jalur|pmb|daftar|wisuda|skripsi|"
-    r"rektor|wakil\s+rektor|fasilitas|akreditasi|visi|misi|perpustakaan|digilib|siakad|tarisa)\b",
+    r"kalab|ketua\s+lab(?:oratorium)?|kepala\s+lab(?:oratorium)?|lulusan|almamater|riwayat\s+pendidikan|"
+    r"spesialisasi|keahlian|dosen|guru\s+besar|profesor|prodi|program\s+studi|jurusan|sejarah|"
+    r"berdiri\w*|beridi\w*|tanggal\s+lahir|alamat|lokasi|letak|biaya|ukt|tarif|beasiswa|cuti|syarat|"
+    r"kontak|jalur|pmb|daftar|wisuda|skripsi|rektor|wakil\s+rektor|fasilitas|akreditasi|visi|misi|"
+    r"perpustakaan|digilib|siakad|tarisa)\b",
     re.IGNORECASE,
 )
 _BARE_PRONOUN_FOLLOWUP_RE = re.compile(
@@ -258,6 +260,18 @@ _REQUIRED_ATTRIBUTE_PATTERNS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...
     ),
     (re.compile(r"\bdirektur\s+pascasarjana\b", re.IGNORECASE), ("direktur",)),
     (re.compile(r"\bkepala\s+perpustakaan\b", re.IGNORECASE), ("kepala perpustakaan",)),
+    (
+        re.compile(r"\b(?:kalab|ketua\s+lab(?:oratorium)?|kepala\s+lab(?:oratorium)?)\b", re.IGNORECASE),
+        ("kepala laboratorium", "kalab"),
+    ),
+    (
+        re.compile(r"\b(?:riwayat\s+pendidikan|almamater|kuliah\s+(?:s1|s2|s3|di\s+mana)|pendidikannya)\b", re.IGNORECASE),
+        ("riwayat pendidikan",),
+    ),
+    (
+        re.compile(r"\b(?:spesialisasi|bidang\s+keahlian|keahlian\s+dosen|keahliannya)\b", re.IGNORECASE),
+        ("spesialisasi keilmuan", "spesialisasi"),
+    ),
     (re.compile(r"\btoefl\b", re.IGNORECASE), ("toefl", "epit")),
     (re.compile(r"\btoafl\b", re.IGNORECASE), ("toafl", "alat")),
     (re.compile(r"\bskor\s+minimal\b", re.IGNORECASE), ("skor minimal",)),
@@ -283,6 +297,9 @@ _ANCHOR_ENTITY_GROUPS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
     (re.compile(r"\bmyuinsa\b", re.IGNORECASE), ("myuinsa", "my.uinsa.ac.id")),
     (re.compile(r"\bsinau\b", re.IGNORECASE), ("sinau", "e-learning")),
     (re.compile(r"\bsiakad\b", re.IGNORECASE), ("siakad", "sistem informasi akademik")),
+    (re.compile(r"\bskek\b", re.IGNORECASE), ("skek", "satuan kredit ekstrakurikuler")),
+    (re.compile(r"\bskpi\b", re.IGNORECASE), ("skpi", "surat keterangan pendamping ijazah")),
+    (re.compile(r"\bpustipd\b", re.IGNORECASE), ("pustipd", "pusat sistem teknologi informasi")),
     (re.compile(r"\btarisa\b", re.IGNORECASE), ("tarisa", "tarisa.uinsa.ac.id")),
     (re.compile(r"\b(?:ukt|uang\s+kuliah\s+tunggal)\b", re.IGNORECASE), ("ukt", "uang kuliah tunggal", "tarisa")),
     (re.compile(r"\bppid\b", re.IGNORECASE), ("ppid",)),
@@ -323,6 +340,41 @@ _QWORD_RE = re.compile(
 )
 
 
+_PERSON_EDU_Q_RE = re.compile(
+    r"(?:\b(?:riwayat\s+pendidikan|almamater|kuliah\s+(?:s1|s2|s3|di\s+mana))\b|"
+    r"\blulusan\b(?!\s+(?:prodi|program\s+studi|fakultas|uinsa|sma|smk|ma|s1|s2|s3|fst|fsh|febi|ftk|ftik|fuf|fdk|fpk|fisip|fahum|fah|fk)\b))",
+    re.IGNORECASE,
+)
+_PERSON_SPEC_Q_RE = re.compile(
+    r"\b(?:spesialisasi|bidang\s+keahlian|keahlian\s+dosen|keahliannya)\b",
+    re.IGNORECASE,
+)
+_NON_PERSON_EDU_PREFIX_RE = re.compile(
+    r"\b(?:gelar|profil|syarat|prospek|karier|karir|akreditasi|biaya|ukt|beasiswa)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_person_education_query(question: str) -> bool:
+    """Mendeteksi kueri riwayat pendidikan/almamater dosen spesifik (mis. 'lulusan bayu adhi nugroho')."""
+    if _NON_PERSON_EDU_PREFIX_RE.search(question):
+        return False
+    if re.search(r"\b(?:riwayat\s+pendidikan|almamater|kuliah\s+(?:s1|s2|s3|di\s+mana))\b", question, re.IGNORECASE):
+        return True
+    if not _PERSON_EDU_Q_RE.search(question):
+        return False
+    # Pastikan ada token nama orang (bukan sekadar nama prodi/fakultas umum)
+    q_toks = set(tokenize_for_bm25(question))
+    person_toks = {
+        t for t in q_toks
+        if not t.isdigit()
+        and t not in _ROLE_OR_PREFIX_TOKENS
+        and t not in _GENERIC_Q_TOKENS
+        and t not in {"lulusan", "almamater", "riwayat", "pendidikan", "mana", "universitas", "kampus", "kuliah", "sistem", "informasi", "lingkungan", "sipil", "arsitektur", "biologi", "matematika", "kelautan", "gizi", "psikologi", "sosiologi", "politik", "komunikasi", "akuntansi", "kedokteran"}
+    }
+    return bool(person_toks)
+
+
 def _normalize_question_for_generation(question: str) -> str:
     """Menyeragamkan singkatan informal & kueri kata kunci singkat agar selaras dengan pola prompt IndoT5."""
     q = question.strip()
@@ -330,6 +382,7 @@ def _normalize_question_for_generation(question: str) -> str:
     q = re.sub(r"\b(?:wr|wakil\s+rektor)\s*(?:2|ii)\b", "Wakil Rektor II", q, flags=re.IGNORECASE)
     q = re.sub(r"\b(?:wr|wakil\s+rektor)\s*(?:3|iii)\b", "Wakil Rektor III", q, flags=re.IGNORECASE)
     q = re.sub(r"^(?:kalau|kalo|lalu|terus|trus)\s+", "", q, flags=re.IGNORECASE)
+    q = re.sub(r"\b(?:ketua|kepala)\s+lab(?:oratorium)?\b|\bkalab\b", "Kepala Laboratorium", q, flags=re.IGNORECASE)
     q = re.sub(r"\bdata\s+sains\b", "Sains Data", q, flags=re.IGNORECASE)
     q = re.sub(r"\b(?:fakultas\s+)?saintek\b", "Fakultas Sains dan Teknologi (FST)", q, flags=re.IGNORECASE)
     q = re.sub(r"\bsisfo\b", "Sistem Informasi", q, flags=re.IGNORECASE)
@@ -338,13 +391,25 @@ def _normalize_question_for_generation(question: str) -> str:
     q = re.sub(r"\bbiaya\s+kuliah\b", "biaya UKT", q, flags=re.IGNORECASE)
     q = re.sub(r"\bgimana\b", "Bagaimana", q, flags=re.IGNORECASE)
     q = re.sub(r"\b(?:daftar\s+kuliah|masuk\s+uinsa)\b", "jalur pendaftaran PMB UINSA", q, flags=re.IGNORECASE)
+    # Selaraskan kueri daftar jamak 'siapa saja dosen <prodi>' agar memakai template daftar dosen lengkap
+    q = re.sub(
+        r"\bsiapa\s+saja\s+dosen\s+(?!prodi\b|program\s+studi\b|fakultas\b|tetap\b)",
+        "Siapa saja daftar dosen Prodi ",
+        q,
+        flags=re.IGNORECASE,
+    )
     q = _UPPERCASE_ACRONYMS_RE.sub(lambda m: m.group(1).upper(), q)
+
+    # Kueri pendek 'lulusan <nama dosen>' diubah menjadi pertanyaan riwayat pendidikan eksplisit
+    if _is_person_education_query(q) and not _QWORD_RE.search(q):
+        q = f"Bagaimana riwayat pendidikan (lulusan) {re.sub(r'^lulusan\s+', '', q, flags=re.IGNORECASE)}?"
+        return q.strip()
 
     # Ubah kueri kata kunci singkat tanpa kata tanya (mis. 'kaprodi Sains Data', 'wisuda UINSA') menjadi kalimat tanya
     if not _QWORD_RE.search(q):
         if re.match(
             r"^(?:kaprodi|sekprodi|sekretaris\s+pro(?:di|gram\s+studi)|dekan|dekanat|rektor|"
-            r"wakil\s+rektor|wakil\s+dekan|wadek|direktur|kepala|dosen|guru\s+besar|profesor)\b",
+            r"wakil\s+rektor|wakil\s+dekan|wadek|direktur|kepala|ketua|kalab|dosen|guru\s+besar|profesor)\b",
             q,
             re.IGNORECASE,
         ):
@@ -423,6 +488,45 @@ def _is_grounded_in_context(
         if pat.search(question) and not any(term in ctx_lower for term in required_terms):
             return False
 
+    # 2a. Kueri Kepala Laboratorium (Kalab / Ketua Lab) untuk fakultas spesifik: wajib ada baris '- Kepala Laboratorium <Fakultas>' yang cocok
+    if re.search(r"\b(?:kalab|ketua\s+lab(?:oratorium)?|kepala\s+lab(?:oratorium)?)\b", question, re.IGNORECASE):
+        kalab_lines = [ln.lower() for ln in context_text.splitlines() if ln.strip().startswith("-") and "kepala laboratorium" in ln.lower()]
+        if kalab_lines:
+            q_fac_toks = {
+                t for t in tokenize_for_bm25(question)
+                if not t.isdigit()
+                and t not in _GENERIC_Q_TOKENS
+                and t not in {"kalab", "kepala", "ketua", "lab", "laboratorium", "fakultas", "uinsa", "surabaya", "periode", "daftar", "lengkap", "seluruh", "semua", "nama"}
+            }
+            if q_fac_toks and not any(
+                any(re.search(rf"\b{re.escape(t)}\b", ln) for t in q_fac_toks)
+                for ln in kalab_lines
+            ):
+                return False
+
+    # 2b. Kueri riwayat pendidikan/almamater atau spesialisasi dosen spesifik: wajib ada atribut & nama dosen pada baris profil yang sama
+    if _is_person_education_query(question) or _PERSON_SPEC_Q_RE.search(question):
+        req_kw = "riwayat pendidikan" if _is_person_education_query(question) else "spesialisasi keilmuan"
+        if req_kw not in ctx_lower:
+            return False
+        q_name_toks = {
+            t for t in tokenize_for_bm25(question)
+            if not t.isdigit()
+            and t not in _ROLE_OR_PREFIX_TOKENS
+            and t not in _GENERIC_Q_TOKENS
+            and t not in {"lulusan", "almamater", "riwayat", "pendidikan", "spesialisasi", "keilmuan", "keahlian", "bidang", "mana", "universitas", "kampus", "kuliah", "bagaimana", "dr", "prof", "ir", "hj", "h"}
+        }
+        if q_name_toks:
+            matching_lines = [
+                ln.lower() for ln in context_text.splitlines()
+                if req_kw in ln.lower()
+            ]
+            if not any(
+                sum(1 for t in q_name_toks if re.search(rf"\b{re.escape(t)}\b", ln)) >= max(1, len(q_name_toks) - 1)
+                for ln in matching_lines
+            ):
+                return False
+
     # 3. Entitas jangkar yang ditanyakan eksplisit wajib hadir pada konteks
     for ent_pat, synonyms in _ANCHOR_ENTITY_GROUPS:
         if ent_pat.search(question):
@@ -466,6 +570,47 @@ def _is_grounded_in_context(
             return False
 
     return True
+
+
+def _ensure_lecturer_profile_attribute(
+    question: str,
+    focused_context: str,
+    answer: str,
+) -> str:
+    """Jika kueri menanyakan Riwayat Pendidikan / Spesialisasi dosen tetapi jawaban IndoT5
+    terhenti pada jabatan/prodi dan melewatkan atribut target, lengkapi langsung dari baris profil resmi.
+    """
+    is_edu = _is_person_education_query(question)
+    is_spec = bool(_PERSON_SPEC_Q_RE.search(question))
+    if not (is_edu or is_spec):
+        return answer
+    attr_label = "Riwayat Pendidikan (Lulusan)" if is_edu else "Spesialisasi Keilmuan"
+    bullet = next(
+        (ln.strip() for ln in focused_context.splitlines() if ln.strip().startswith("- ") and attr_label in ln),
+        None,
+    )
+    if not bullet:
+        return answer
+    m = re.match(r"^-\s*([^(]+?)\s*\(([^)]+)\)\s*-\s*(.+?)\.?$", bullet)
+    if not m:
+        return answer
+    nama, meta, body = m.group(1).strip(), m.group(2).strip(), m.group(3).strip()
+    m_val = (
+        re.search(r"Riwayat Pendidikan \(Lulusan\):\s*(.+?)(?:;\s*Spesialisasi Keilmuan:|$)", body)
+        if is_edu
+        else re.search(r"Spesialisasi Keilmuan:\s*(.+)$", body)
+    )
+    if not m_val:
+        return answer
+    val = m_val.group(1).strip(" ;.")
+    meta_toks = set(tokenize_for_bm25(meta)) | {"surabaya", "uinsa", "prodi", "program", "studi", "fakultas", "dosen"}
+    val_toks = {t for t in tokenize_for_bm25(val) if len(t) >= 3 and t not in meta_toks}
+    ans_toks = set(tokenize_for_bm25(answer))
+    if val_toks and (len(val_toks & ans_toks) / len(val_toks)) >= 0.5:
+        return answer
+    if is_edu:
+        return f"Berdasarkan profil resmi dosen UINSA Surabaya ({meta}), riwayat pendidikan (lulusan) **{nama}** adalah: {val}."
+    return f"Berdasarkan profil resmi dosen UINSA Surabaya ({meta}), spesialisasi keilmuan **{nama}** adalah: {val}."
 
 
 def _verify_generated_answer(question: str, context_text: str, answer: str) -> str:
@@ -603,7 +748,163 @@ def _focus_context_for_query(question: str, context_text: str) -> str:
                     )
                     return "\n".join(p for p in (header, unit_line, best_bullet) if p)
 
+    # 4. Pertanyaan Kepala Laboratorium (Kalab / Ketua Lab) untuk 1 fakultas spesifik
+    if re.search(r"\b(?:kalab|ketua\s+lab(?:oratorium)?|kepala\s+lab(?:oratorium)?)\b", question, re.IGNORECASE):
+        kalab_bullets = [ln for ln in lines if ln.startswith("-") and "kepala laboratorium" in ln.lower()]
+        if len(kalab_bullets) >= 2:
+            q_toks = set(tokenize_for_bm25(question)) - {
+                "kalab", "kepala", "ketua", "lab", "laboratorium", "fakultas", "uinsa", "surabaya", "siapa",
+            }
+            if q_toks:
+                best_hits, best_idx, best_bullet = max(
+                    (
+                        (len(q_toks & set(tokenize_for_bm25(ln))), idx_ln, ln)
+                        for idx_ln, ln in enumerate(lines)
+                        if ln.startswith("-") and "kepala laboratorium" in ln.lower()
+                    ),
+                    key=lambda x: x[0],
+                )
+                if best_hits >= 1:
+                    header = next(
+                        (lines[j] for j in range(best_idx - 1, -1, -1) if re.match(r"^\d+\.\s+", lines[j])),
+                        lines[0] if not lines[0].startswith("-") else "",
+                    )
+                    unit_line = next(
+                        (lines[j] for j in range(best_idx - 1, -1, -1) if lines[j].startswith("(Unit:")),
+                        "",
+                    )
+                    return "\n".join(p for p in (header, unit_line, best_bullet) if p)
+
+    # 5. Pertanyaan Riwayat Pendidikan (Lulusan) atau Spesialisasi Keilmuan 1 dosen spesifik pada Topik: Profil_Dosen
+    if _is_person_education_query(question) or _PERSON_SPEC_Q_RE.search(question):
+        prof_bullets = [
+            ln for ln in lines
+            if ln.startswith("-") and ("riwayat pendidikan" in ln.lower() or "spesialisasi keilmuan" in ln.lower())
+        ]
+        if len(prof_bullets) >= 2:
+            q_toks = set(tokenize_for_bm25(question)) - {
+                "lulusan", "almamater", "riwayat", "pendidikan", "spesialisasi", "keilmuan",
+                "keahlian", "bidang", "dosen", "uinsa", "surabaya", "bagaimana", "apa", "siapa",
+            }
+            if q_toks:
+                best_hits, best_idx, best_bullet = max(
+                    (
+                        (len(q_toks & set(tokenize_for_bm25(ln.split(" - ", 1)[0]))), idx_ln, ln)
+                        for idx_ln, ln in enumerate(lines)
+                        if ln.startswith("-") and ("riwayat pendidikan" in ln.lower() or "spesialisasi keilmuan" in ln.lower())
+                    ),
+                    key=lambda x: x[0],
+                )
+                if best_hits >= 1:
+                    header = next(
+                        (lines[j] for j in range(best_idx - 1, -1, -1) if re.match(r"^\d+\.\s+", lines[j])),
+                        lines[0] if not lines[0].startswith("-") else "",
+                    )
+                    unit_line = next(
+                        (lines[j] for j in range(best_idx - 1, -1, -1) if lines[j].startswith("(Unit:")),
+                        "",
+                    )
+                    return "\n".join(p for p in (header, unit_line, best_bullet) if p)
+
     return context_text
+
+
+def _format_complete_structured_list(
+    question: str,
+    sources: list[dict[str, Any]],
+) -> str | None:
+    """Memastikan jawaban daftar panjang (dosen prodi, 9 kalab, prodi fakultas) tampil 100% lengkap
+    tanpa terpotong batas token decoder atau disingkat 'serta X lainnya'.
+    """
+    if not sources:
+        return None
+    q_low = question.lower().strip()
+    top_txt = sources[0]["text"]
+    top_lines = [ln.strip() for ln in top_txt.splitlines() if ln.strip()]
+    if len(top_lines) < 3:
+        return None
+
+    # 1. Daftar dosen lengkap ('daftar dosen ...', 'siapa saja dosen ...', 'semua dosen ...')
+    is_plural_dosen = bool(
+        re.search(r"\b(?:dosen|pengajar|guru\s+besar|profesor)\b", q_low)
+        and re.search(r"\b(?:daftar|siapa\s+saja|nama\s*-?\s*nama|semua|lengkap)\b", q_low)
+    )
+    if is_plural_dosen and "Topik: Direktori_Dosen" in top_txt:
+        # Kumpulkan semua nama dari chunk #1 (+ chunk lanjutan prodi/fakultas yang sama bila terpecah Bagian 1/2)
+        base_title = re.sub(r"^\d+\.\s+", "", top_lines[0])
+        base_group = re.sub(r"\s*\(Bagian\s+\d+\)\s*$", "", base_title, flags=re.I).strip()
+        # Pastikan judul direktori benar-benar cocok dengan kata pembeda prodi/fakultas di pertanyaan (cegah tabrakan nama dosen)
+        q_dir_toks = {
+            t for t in tokenize_for_bm25(question)
+            if not t.isdigit()
+            and t not in _GENERIC_Q_TOKENS
+            and t not in {"dosen", "pengajar", "tetap", "daftar", "prodi", "program", "studi", "jurusan", "fakultas", "uinsa", "surabaya", "s1", "s2", "s3", "lengkap", "semua"}
+        }
+        title_toks = set(tokenize_for_bm25(base_group))
+        if q_dir_toks and not (q_dir_toks & title_toks):
+            return None
+        all_names: list[str] = []
+        seen_low: set[str] = set()
+        for src in sources:
+            stxt = src["text"]
+            if "Topik: Direktori_Dosen" not in stxt:
+                continue
+            slines = [ln.strip() for ln in stxt.splitlines() if ln.strip()]
+            stitle = re.sub(r"^\d+\.\s+", "", slines[0]) if slines else ""
+            sgroup = re.sub(r"\s*\(Bagian\s+\d+\)\s*$", "", stitle, flags=re.I).strip()
+            if sgroup.lower() != base_group.lower():
+                continue
+            body = " ".join(ln for ln in slines[1:] if not ln.startswith("(Unit:"))
+            m_list = re.search(r"(?:meliputi|UINSA Surabaya[^:]*):\s*(.+)$", body)
+            if not m_list:
+                continue
+            for raw_name in m_list.group(1).rstrip(".").split(";"):
+                nm = raw_name.strip(" .;")
+                if nm and nm.lower() not in seen_low:
+                    seen_low.add(nm.lower())
+                    all_names.append(nm)
+        if len(all_names) >= 2:
+            bullets = "\n".join(f"{i}. {nm}" for i, nm in enumerate(all_names, start=1))
+            return (
+                f"**{base_group}** di UINSA Surabaya (total **{len(all_names)} dosen**, "
+                f"sumber resmi `uinsa.ac.id/dosen`):\n\n{bullets}"
+            )
+
+    # 2. Daftar lengkap 9 Kepala Laboratorium (bila tidak menanyakan 1 fakultas spesifik)
+    is_all_kalab = bool(
+        re.search(r"\b(?:kalab|ketua\s+lab(?:oratorium)?|kepala\s+lab(?:oratorium)?)\b", q_low)
+        and re.search(r"\b(?:daftar|siapa\s+saja|seluruh|semua|lengkap|9)\b", q_low)
+    )
+    if is_all_kalab and "Topik: Kepala_Laboratorium" in top_txt:
+        kalab_items = [ln.lstrip("- ").strip() for ln in top_lines if ln.startswith("-") and "kepala laboratorium" in ln.lower()]
+        if len(kalab_items) >= 2:
+            bullets = "\n".join(f"{i}. {item}" for i, item in enumerate(kalab_items, start=1))
+            return (
+                f"Daftar lengkap **{len(kalab_items)} Kepala Laboratorium (Kalab)** Fakultas UINSA Surabaya "
+                f"periode 2026–2030 (pelantikan resmi 23 November 2026):\n\n{bullets}"
+            )
+
+    # 3. Daftar lengkap Program Studi suatu fakultas ('daftar prodi ...', 'prodi fst', 'apa saja prodi ...')
+    is_fac_prodi_list = (
+        bool(re.search(r"\b(?:prodi|program\s+studi|jurusan)\b", q_low))
+        and not re.search(
+            r"\b(?:kaprodi|ketua\s+pro|sekprodi|sekretaris\s+pro|dosen|gelar|profil\s+lulusan|"
+            r"akreditasi|sejarah|berdiri|beridi|tanggal\s+lahir|ukt|biaya|kalab|lab)\b",
+            q_low,
+        )
+    )
+    if is_fac_prodi_list and "Topik: Program_Studi" in top_txt:
+        prodi_bullets = [
+            ln.lstrip("-* ").strip()
+            for ln in top_lines
+            if ln.startswith(("-", "*")) and re.search(r"\b(?:S1|S2|S3|Magister|Doktor|Profesi|Jenjang)\b", ln)
+        ]
+        if len(prodi_bullets) >= 2:
+            title = re.sub(r"^\d+\.\s+", "", top_lines[0])
+            bullets = "\n".join(f"- {item}" for item in prodi_bullets)
+            return f"**{title}** UINSA Surabaya:\n\n{bullets}"
+
+    return None
 
 
 class UinsaGPTEngine:
@@ -813,7 +1114,7 @@ class UinsaGPTEngine:
 
         cleaned_query = clean_text(query)
         expanded_query = normalize_uinsa_terms(cleaned_query, mode="expand")
-        candidate_k = min(len(self.chunks), max(top_k * 8, 40))
+        candidate_k = min(len(self.chunks), max(top_k * 10, 60))
         is_lecturer_query = bool(_LECTURER_Q_RE.search(cleaned_query))
 
         faiss_ranks: dict[int, int] = {}
@@ -874,6 +1175,28 @@ class UinsaGPTEngine:
 
         is_degree_query = bool(re.search(r"\b(?:gelar|profil\s+lulusan|bergelar|prospek|karier|karir)\b", cleaned_query, re.IGNORECASE))
         is_accred_query = bool(re.search(r"\b(?:akreditasi|unggul|baik\s+sekali|fibaa|asiin|ban-pt|lam-?infokom|lamdik|lamemba)\b", cleaned_query, re.IGNORECASE))
+        is_kalab_query = bool(re.search(r"\b(?:kalab|ketua\s+lab(?:oratorium)?|kepala\s+lab(?:oratorium)?)\b", cleaned_query, re.IGNORECASE))
+        is_person_profile_query = _is_person_education_query(cleaned_query) or bool(_PERSON_SPEC_Q_RE.search(cleaned_query))
+        is_plural_lecturer_query = bool(
+            is_lecturer_query and re.search(r"\b(?:siapa\s+saja|daftar|nama\s+dosen|semua\s+dosen)\b", cleaned_query, re.IGNORECASE)
+        )
+        plural_prodi_toks = (
+            {
+                t for t in q_tokens
+                if not t.isdigit()
+                and t not in _GENERIC_Q_TOKENS
+                and t not in {"dosen", "pengajar", "tetap", "daftar", "prodi", "program", "studi", "jurusan", "fakultas", "uinsa", "surabaya", "s1", "s2", "s3", "lengkap", "semua"}
+            }
+            if is_plural_lecturer_query
+            else set()
+        )
+        is_pmb_jalur_query = bool(
+            re.search(r"\b(?:jalur\s+(?:seleksi|masuk|pendaftaran)|seleksi\s+masuk|penerimaan\s+mahasiswa\s+baru)\b", cleaned_query, re.IGNORECASE)
+            and not re.search(r"\b(?:kedokteran|pascasarjana|syarat\s+mandiri|biaya\s+formulir)\b", cleaned_query, re.IGNORECASE)
+        )
+        is_it_reset_query = bool(
+            re.search(r"\b(?:kata\s+sandi|reset\s+(?:akun|password|kata\s+sandi)|lupa\s+password|helpdesk|email\s+institusi|wi-?fi\s+kampus)\b", cleaned_query, re.IGNORECASE)
+        )
         is_prodi_role_query = bool(
             re.search(r"\b(?:kaprodi|ketua\s+pro(?:gram\s+)?studi|sekprodi|sekretaris\s+pro(?:di|gram\s+studi))\b", cleaned_query, re.IGNORECASE)
         )
@@ -887,6 +1210,8 @@ class UinsaGPTEngine:
             or (_has_anchor_entity(cleaned_query) and len(cleaned_query.split()) <= 4)
         ) and not (
             is_lecturer_query
+            or is_kalab_query
+            or is_person_profile_query
             or is_degree_query
             or is_accred_query
             or is_prodi_role_query
@@ -900,6 +1225,24 @@ class UinsaGPTEngine:
             re.IGNORECASE,
         )
 
+        # Identifikasi unit fakultas eksplisit pada kueri agar Topik: Program_Studi fakultas target langsung #1
+        queried_fac_units = [
+            unit_code
+            for unit_code, pat in (
+                ("FST", r"\b(?:fst|saintek|sains\s+dan\s+teknologi)\b"),
+                ("FEBI", r"\b(?:febi|ekonomi\s+dan\s+bisnis\s+islam)\b"),
+                ("FSH", r"\b(?:fsh|syariah\s+dan\s+hukum)\b"),
+                ("FTK", r"\b(?:ftk|ftik|tarbiyah)\b"),
+                ("FUF", r"\b(?:fuf|ushuluddin)\b"),
+                ("FDK", r"\b(?:fdk|dakwah\s+dan\s+komunikasi)\b"),
+                ("FPK", r"\b(?:fpk|psikologi\s+dan\s+kesehatan)\b"),
+                ("FISIP", r"\b(?:fisip|ilmu\s+sosial\s+dan\s+ilmu\s+politik)\b"),
+                ("FAHUM", r"\b(?:fahum|fah|adab\s+dan\s+humaniora)\b"),
+                ("FK", r"\b(?:fk|kedokteran)\b"),
+            )
+            if re.search(pat, cleaned_query, re.IGNORECASE)
+        ]
+
         fused: list[tuple[int, float]] = []
         for idx in candidate_ids:
             rrf_score = 0.0
@@ -909,20 +1252,56 @@ class UinsaGPTEngine:
                 # Bobot BM25 lebih tinggi agar kecocokan istilah spesifik (kaprodi, sekprodi, alamat, nama pejabat) menjadi top-1/top-2
                 rrf_score += 2.5 / (self.rrf_k + bm25_ranks[idx])
             ch_txt = self.chunks[idx]["text"]
-            if not is_lecturer_query and "Topik: Direktori_Dosen" in ch_txt:
-                # Jangan biarkan chunk direktori dosen pendek membajak kueri umum fakultas/prodi (mis. 'prodi fst')
+            if not is_lecturer_query and ("Topik: Direktori_Dosen" in ch_txt or "Topik: Profil_Dosen" in ch_txt):
+                # Jangan biarkan chunk direktori/profil dosen membajak kueri umum fakultas/prodi (mis. 'prodi fst')
                 body_after_colon = ch_txt.split(":", 2)[-1].lower()
                 hits_person_name = bool(person_hint_toks) and any(
                     re.search(rf"\b{re.escape(t)}\b", body_after_colon) for t in person_hint_toks
                 )
-                if not hits_person_name:
-                    rrf_score *= 0.25
+                if not hits_person_name and not (is_person_profile_query and "Topik: Profil_Dosen" in ch_txt):
+                    rrf_score *= 0.15
+            if is_kalab_query:
+                if "Topik: Kepala_Laboratorium" in ch_txt:
+                    rrf_score *= 1.80
+                elif "Topik: Profil_Dosen" in ch_txt or "Topik: Direktori_Dosen" in ch_txt:
+                    rrf_score *= 0.15
+            if is_person_profile_query and "Topik: Profil_Dosen" in ch_txt:
+                rrf_score *= 1.55
+            if is_plural_lecturer_query:
+                if "Topik: Direktori_Dosen" in ch_txt:
+                    first_line = ch_txt.splitlines()[0].lower()
+                    title_toks = set(tokenize_for_bm25(first_line))
+                    if plural_prodi_toks:
+                        matched_t = len(plural_prodi_toks & title_toks)
+                        if matched_t == len(plural_prodi_toks):
+                            rrf_score *= 2.40
+                        elif matched_t >= max(1, len(plural_prodi_toks) - 1):
+                            rrf_score *= 1.85
+                        elif matched_t == 0:
+                            rrf_score *= 0.20
+                    else:
+                        rrf_score *= 1.75 if "lintas prodi" not in first_line else 1.15
+                else:
+                    rrf_score *= 0.40
+            if is_pmb_jalur_query and "Topik: PMB" in ch_txt:
+                first_line = ch_txt.splitlines()[0].lower()
+                if "jalur seleksi" in first_line:
+                    rrf_score *= 1.80
+                elif "persyaratan" in first_line:
+                    rrf_score *= 0.55
+            if is_it_reset_query and "Topik: Layanan_IT_PUSTIPD" in ch_txt:
+                rrf_score *= 2.10
             if not is_degree_query and "Topik: Gelar_Profil_Lulusan" in ch_txt:
                 rrf_score *= 0.35
             if not is_accred_query and "Topik: Akreditasi" in ch_txt:
                 rrf_score *= 0.60
+            elif is_accred_query and "Topik: Akreditasi" in ch_txt:
+                rrf_score *= 1.85
+            if re.search(r"\b(?:bib|indonesia\s+bangkit)\b", cleaned_query, re.IGNORECASE) and "indonesia bangkit" in ch_txt.splitlines()[0].lower():
+                rrf_score *= 1.85
             if is_prodi_list_query and "Topik: Program_Studi" in ch_txt:
-                rrf_score *= 1.35
+                matches_fac_unit = any(f"(Unit: {u};" in ch_txt for u in queried_fac_units)
+                rrf_score *= 1.95 if matches_fac_unit else 1.30
             if prodi_role_toks and "Topik: Program_Studi" in ch_txt:
                 ch_low = ch_txt.lower()
                 if all(t in ch_low for t in prodi_role_toks):
@@ -968,7 +1347,7 @@ class UinsaGPTEngine:
         self,
         question: str,
         context_text: str,
-        max_new_tokens: int = 224,
+        max_new_tokens: int = 352,
         max_input_length: int = 768,
         source_chunks: list[str] | None = None,
     ) -> str:
@@ -1012,7 +1391,8 @@ class UinsaGPTEngine:
 
         raw_answer = self.tokenizer.decode(output_ids[0], skip_special_tokens=True).strip()
         cleaned = _clean_generated_answer(raw_answer)
-        return _verify_generated_answer(question, context_text, cleaned)
+        verified = _verify_generated_answer(question, context_text, cleaned)
+        return _ensure_lecturer_profile_attribute(gen_question, focused_context, verified)
 
     def _generate_mock_answer(
         self,
@@ -1154,11 +1534,23 @@ class UinsaGPTEngine:
         else:
             chunk_texts = [src["text"] for src in filtered_sources]
             combined_context = "\n\n".join(chunk_texts)
-            answer = self.generate_from_context(
-                question=gen_q,
-                context_text=combined_context,
-                source_chunks=chunk_texts,
+            complete_list_answer = (
+                _format_complete_structured_list(gen_q, filtered_sources)
+                if _is_grounded_in_context(
+                    _normalize_question_for_generation(gen_q),
+                    combined_context,
+                    source_chunks=chunk_texts,
+                )
+                else None
             )
+            if complete_list_answer is not None:
+                answer = complete_list_answer
+            else:
+                answer = self.generate_from_context(
+                    question=gen_q,
+                    context_text=combined_context,
+                    source_chunks=chunk_texts,
+                )
 
         return {
             "answer": answer,

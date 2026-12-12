@@ -95,6 +95,11 @@ UINSA_ABBREVIATIONS: dict[str, str] = {
     "AUPK": "Administrasi Umum Perencanaan dan Keuangan",
     "Kaprodi": "Ketua Program Studi",
     "Sekprodi": "Sekretaris Program Studi",
+    "Kalab": "Kepala Laboratorium",
+    "SKEK": "Satuan Kredit Ekstrakurikuler",
+    "SKPI": "Surat Keterangan Pendamping Ijazah",
+    "BIB": "Beasiswa Indonesia Bangkit",
+    "KTM": "Kartu Tanda Mahasiswa",
     "MBKM": "Merdeka Belajar Kampus Merdeka",
     "OBE": "Outcome-Based Education",
     "PPKS": "Pencegahan dan Penanganan Kekerasan Seksual",
@@ -116,6 +121,10 @@ _CAMPUS_VARIANT_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\b(?:WR|Wakil\s+Rektor)\s*(?:3|III)\b", re.IGNORECASE), "Wakil Rektor III"),
     (re.compile(r"\bwadek\b", re.IGNORECASE), "Wakil Dekan"),
     (re.compile(r"\bsekretaris\s+(?:prodi|jurusan)\b", re.IGNORECASE), "Sekprodi"),
+    (re.compile(r"\b(?:ketua|kepala)\s+lab(?:oratorium)?\b", re.IGNORECASE), "Kepala Laboratorium Kalab"),
+    (re.compile(r"\b(?:almamater|riwayat\s+pendidikan)\b", re.IGNORECASE), "riwayat pendidikan lulusan"),
+    (re.compile(r"\bsyari['’]ah\b", re.IGNORECASE), "syariah"),
+    (re.compile(r"\b(?:lupa\s+)?(?:kata\s+sandi|reset\s+akun|reset\s+password|lupa\s+password)\b", re.IGNORECASE), "reset kata sandi lupa password akun PUSTIPD helpdesk"),
     (
         re.compile(
             r"\b(?:beridi\w*|berdiri\w*|didirikan|terbentuk\w*|tanggal\s+lahir\w*|tahun\s+lahir\w*|"
