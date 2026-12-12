@@ -9,6 +9,8 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.rag_engine import (
+    _answer_accreditation_query,
+    _answer_leadership_query,
     _clean_generated_answer,
     _enrich_followup_query,
     _focus_context_for_query,
@@ -143,6 +145,60 @@ def run_all_tests() -> None:
         "Dosen tetap pada Prodi S1 Arsitektur (FST) meliputi: Arfiani Syari'ah, MT; Dr. Rita Ernawati, MT."
     )
     assert _format_complete_structured_list("daftar dosen hukum ekonomi syari'ah", [{"text": ars_ctx}]) is None
+
+    # 10. Jawaban ekstraktif riwayat pimpinan (Rektor per tahun, daftar Rektor, Dekanat, riwayat Kaprodi)
+    lead_chunks = [
+        {"text": "2. Daftar Lengkap Rektor IAIN dan UIN Sunan Ampel Surabaya dari Masa ke Masa (1965-2030)\n"
+                  "(Unit: Universitas; Topik: Profil_Sejarah)\n"
+                  "Berdasarkan arsip, daftar lengkap Rektor adalah: (1) Prof. A (1965-1972); "
+                  "(2) Prof. Masdar Hilmy (2018-2022); (3) Prof. Akh. Muzakki (2022-2026); serta (4) Prof. Dr. Masdar Hilmy (periode 2026-2030)."},
+        {"text": "1. Pimpinan Rektorat UINSA Periode 2026-2030\n(Unit: Universitas; Topik: Rektorat)\n"
+                  "- Wakil Rektor I: Prof. Dr. H. Achmad Zaini, M.A."},
+        {"text": "6. Dekanat Fakultas Sains dan Teknologi (FST)\n(Unit: FST; Topik: Dekanat)\n"
+                  "- Dekan FST: Prof. Evi\n- Wakil Dekan I: Dr. Hanif\n- Wakil Dekan I: Dr. Hanif"},
+        {"text": "7. Program Studi FST\n(Unit: FST; Topik: Program_Studi)\n"
+                  "- S1 Teknik Lingkungan - Kaprodi: Dr. Rhenny (sebelumnya Ir. Shinfi)."},
+    ]
+    ans, _ = _answer_leadership_query("siapa rektor uinsa 2023", lead_chunks)
+    assert "Muzakki" in ans and "Hilmy" not in ans, ans
+    ans, _ = _answer_leadership_query("daftar rektor uinsa", lead_chunks)
+    assert "4 Rektor" in ans and "Muzakki" in ans, ans
+    ans, used = _answer_leadership_query("siapa saja yang pernah menjabat sebagai rektor dan wakil rektor uinsa", lead_chunks)
+    assert "Achmad Zaini" in ans and "Catatan" in ans and len(used) == 2, ans
+    ans, _ = _answer_leadership_query("daftar dekan sains dan teknologi", lead_chunks)
+    assert "Prof. Evi" in ans and ans.count("Dr. Hanif") == 1, ans
+    ans, _ = _answer_leadership_query("siapa saja yang pernah menjabat kaprodi dan sekretaris program studi teknik lingkungan", lead_chunks)
+    assert "Shinfi" in ans and "Sekretaris Prodi" in ans, ans
+    # Kueri jabatan biasa tetap lewat pipeline RAG + IndoT5
+    assert _answer_leadership_query("siapa dekan fst", lead_chunks) is None
+    assert _answer_leadership_query("siapa rektor uinsa", lead_chunks) is None
+
+    # 11. Jawaban presisi & fokus konteks Akreditasi per prodi / fakultas / institusi
+    acc_chunks = [
+        {"text": "1. Status Akreditasi Institusi UINSA dan Akreditasi Program Studi Fakultas Sains dan Teknologi (FST)\n"
+                  "(Unit: FST; Topik: Akreditasi)\n"
+                  "UIN Sunan Ampel (UINSA) Surabaya meraih peringkat Akreditasi Institusi Unggul.\n"
+                  "- S1 Sistem Informasi (FST) - Akreditasi: Baik Sekali (Lembaga: LAM Infokom; No. SK: 129/SK/LAM-INFOKOM/Ak/S/VIII/2025; berlaku hingga 11 Agustus 2030).\n"
+                  "- S1 Teknik Lingkungan (FST) - Akreditasi: Unggul.\n"
+                  "- S1 Biologi (FST) - Akreditasi: Unggul."},
+        {"text": "2. Status Akreditasi Resmi Program Studi FTK (FTIK), FUF, dan FAHUM UINSA Surabaya\n"
+                  "(Unit: Universitas; Topik: Akreditasi)\n"
+                  "- S1 Pendidikan Bahasa Inggris / PBI (FTK) - Akreditasi: Unggul (Lembaga: LAMDIK; No. SK: 2589/SK/LAMDIK/Ak/S/XII/2025; berlaku hingga 29 Desember 2030).\n"
+                  "- S1 Pendidikan Agama Islam / PAI (FTK) - Akreditasi: Unggul (LAMDIK)."},
+    ]
+    ans, _ = _answer_accreditation_query("akreditasi sistem informasi uinsa", acc_chunks)
+    assert "Baik Sekali" in ans and "LAM Infokom" in ans and "Biologi" not in ans, ans
+    ans, _ = _answer_accreditation_query("akreditasi pendidikan bahasa inggris uinsa", acc_chunks)
+    assert "Unggul" in ans and "LAMDIK" in ans and "2589" in ans and "Biologi" not in ans, ans
+    ans, _ = _answer_accreditation_query("akreditasi uinsa", acc_chunks)
+    assert "Institusi Unggul" in ans and "1877" in ans, ans
+    # Prodi fiktif atau nomor SK yang tidak tercantum wajib mengembalikan None (fallback ke guard penolakan)
+    assert _answer_accreditation_query("akreditasi teknik mesin uinsa", acc_chunks) is None
+    assert _answer_accreditation_query("nomor sk akreditasi s1 biologi uinsa", acc_chunks) is None
+    # Fokus konteks akreditasi menyaring tepat 1 bullet target
+    focused_acc = _focus_context_for_query("akreditasi sistem informasi uinsa", acc_chunks[0]["text"])
+    assert "Sistem Informasi" in focused_acc and "Biologi" not in focused_acc, focused_acc
+
 
 
 if __name__ == "__main__":

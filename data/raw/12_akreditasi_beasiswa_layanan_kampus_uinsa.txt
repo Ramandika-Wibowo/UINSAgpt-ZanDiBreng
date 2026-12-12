@@ -1,14 +1,76 @@
 AKREDITASI PROGRAM STUDI, BEASISWA, DAN LAYANAN KAMPUS UINSA SURABAYA
 
-1. Status Akreditasi Resmi Program Studi FST, FPK, FISIP, FAHUM, FEBI, FTK, FSH, dan FDK
-(Unit: Universitas; Topik: Akreditasi)
-UINSA Surabaya meraih peringkat Akreditasi Institusi Unggul berdasarkan SK BAN-PT No. 1877/SK/BAN-PT/Ak.Ppj/PT/X/2024 yang berlaku 10 April 2024 hingga 10 April 2029. Pada tingkat program studi (dinilai BAN-PT, LAM-INFOKOM, LAM Teknik, LAMDIK, LAMEMBA, dan LAMSAMA), status resmi di uinsa.ac.id meliputi:
-- Prodi Berakreditasi Unggul: S1 Teknik Lingkungan (FST), S1 Biologi (FST), S1 Matematika (FST), S1 Psikologi (FPK), S1 Sosiologi (FISIP), S1 Ilmu Hukum (FSH), S1 Hukum Ekonomi Syariah/HES (FSH), S1 Hukum Pidana Islam/HPI (FSH), S1 PAI (FTK), S1 Pendidikan Bahasa Inggris/PBI (FTK), S1 Sastra Inggris (FAHUM), S1 Bahasa dan Sastra Arab/BSA (FAHUM), S1 Sejarah Peradaban Islam/SPI (FAHUM), S1 KPI (FDK), S1 BKI (FDK), S1 Manajemen Dakwah/MD (FDK), S1 Ilmu Ekonomi (FEBI), S2 Ekonomi Syariah, dan S3 Ekonomi Syariah.
-- Prodi Berakreditasi Baik Sekali: S1 Sistem Informasi (FST), S1 Arsitektur (FST), S1 Ilmu Kelautan (FST), S1 Gizi (FPK), S1 Hubungan Internasional (FISIP), S1 Ekonomi Syariah (FEBI), S1 Manajemen (FEBI), S1 Akuntansi (FEBI), dan S1 Ilmu Komunikasi (FDK).
-- Prodi Berakreditasi Baik: S1 Teknik Sipil (FST).
-- Akreditasi Internasional: UINSA menyiapkan prodi unggulan menuju standar internasional FIBAA dan ASIIN berbasis kurikulum OBE (daftar SK akreditasi terbaru dapat dicek di ppid.uinsa.ac.id dan lpm.uinsa.ac.id).
+1. Status Akreditasi Institusi UINSA dan Akreditasi Program Studi Fakultas Sains dan Teknologi (FST)
+(Unit: FST; Topik: Akreditasi)
+UIN Sunan Ampel (UINSA) Surabaya meraih peringkat Akreditasi Institusi Unggul berdasarkan SK BAN-PT No. 1877/SK/BAN-PT/Ak.Ppj/PT/X/2024 yang berlaku 10 April 2024 hingga 10 April 2029. Pada tingkat program studi di Fakultas Sains dan Teknologi (FST) UINSA (sumber resmi uinsa.ac.id dan ppid.uinsa.ac.id), status akreditasi masing-masing prodi adalah:
+- S1 Sistem Informasi (FST) - Akreditasi: Baik Sekali (Lembaga: LAM Infokom; No. SK: 129/SK/LAM-INFOKOM/Ak/S/VIII/2025; berlaku hingga 11 Agustus 2030).
+- S1 Teknik Lingkungan (FST) - Akreditasi: Unggul.
+- S1 Biologi (FST) - Akreditasi: Unggul.
+- S1 Matematika (FST) - Akreditasi: Unggul.
+- S1 Arsitektur (FST) - Akreditasi: Baik Sekali.
+- S1 Ilmu Kelautan (FST) - Akreditasi: Baik Sekali.
+- S1 Teknik Sipil (FST) - Akreditasi: Baik.
+- S2 Magister Sains Data (FST) - Akreditasi: Terakreditasi Pertama.
+- S2 Magister Pengelolaan Sumberdaya Alam dan Lingkungan / PSDAL (FST) - Akreditasi: Terakreditasi Pertama.
+- Akreditasi Internasional: UINSA juga menyiapkan prodi unggulan menuju standar internasional FIBAA dan ASIIN berbasis kurikulum OBE (daftar SK akreditasi terbaru dapat dicek di uinsa.ac.id dan ppid.uinsa.ac.id).
 
-2. Program Beasiswa Resmi Mahasiswa UINSA Surabaya
+2. Status Akreditasi Resmi Program Studi FTK (FTIK), FUF, dan FAHUM UINSA Surabaya
+(Unit: Universitas; Topik: Akreditasi)
+Status akreditasi resmi masing-masing program studi pada Fakultas Tarbiyah dan Keguruan (FTK / FTIK), Fakultas Ushuluddin dan Filsafat (FUF), serta Fakultas Adab dan Humaniora (FAHUM) UINSA Surabaya (sumber resmi uinsa.ac.id):
+- S1 Pendidikan Agama Islam / PAI (FTK) - Akreditasi: Unggul (LAMDIK).
+- S1 Pendidikan Bahasa Inggris / PBI (FTK) - Akreditasi: Unggul (Lembaga: LAMDIK; No. SK: 2589/SK/LAMDIK/Ak/S/XII/2025; berlaku hingga 29 Desember 2030).
+- S1 Pendidikan Bahasa Arab / PBA (FTK) - Akreditasi: Unggul (LAMDIK).
+- S1 Pendidikan Guru Madrasah Ibtidaiyah / PGMI (FTK) - Akreditasi: Unggul (LAMDIK).
+- S1 Pendidikan Islam Anak Usia Dini / PIAUD (FTK) - Akreditasi: Unggul (Lembaga: LAMDIK; No. SK: 246/SK/LAMDIK/Ak/S/III/2024).
+- S1 Manajemen Pendidikan Islam / MPI (FTK) - Akreditasi: Unggul (LAMDIK).
+- S1 Pendidikan Matematika (FTK) - Akreditasi: Unggul (Lembaga: LAMDIK; No. SK: 199/SK/LAMDIK/Ak/S/III/2025).
+- S1 Pendidikan Ilmu Pengetahuan Alam / Pendidikan IPA (FTK) - Akreditasi: Unggul (Lembaga: LAMDIK; No. SK: 2447/SK/LAMDIK/Ak/S/XII/2025).
+- S1 Ilmu Al-Qur'an dan Tafsir / IAT (FUF) - Akreditasi: Unggul.
+- S1 Aqidah dan Filsafat Islam / AFI (FUF) - Akreditasi: Unggul.
+- S1 Studi Agama-Agama / SAA (FUF) - Akreditasi: Unggul.
+- S1 Tasawuf dan Psikoterapi / TP (FUF) - Akreditasi: Unggul.
+- S1 Pemikiran Politik Islam / PPI (FUF) - Akreditasi: Unggul.
+- S1 Ilmu Hadis / ILHA (FUF) - Akreditasi: Baik Sekali.
+- S1 Sastra Inggris (FAHUM) - Akreditasi: Unggul.
+- S1 Bahasa dan Sastra Arab / BSA (FAHUM) - Akreditasi: Unggul.
+- S1 Sejarah Peradaban Islam / SPI (FAHUM) - Akreditasi: Unggul.
+- S1 Sastra Indonesia (FAHUM) - Akreditasi: Baik Sekali.
+
+3. Status Akreditasi Resmi Program Studi FSH, FEBI, FDK, FPK, FISIP, FK, dan Pascasarjana UINSA
+(Unit: Universitas; Topik: Akreditasi)
+Status akreditasi resmi masing-masing program studi pada FSH, FEBI, FDK, FPK, FISIP, FK, dan Pascasarjana UINSA Surabaya (sumber resmi uinsa.ac.id):
+- S1 Ilmu Hukum (FSH) - Akreditasi: Unggul (Lembaga: BAN-PT; No. SK: 6901/SK/BAN-PT/Ak/S/VI/2026).
+- S1 Hukum Ekonomi Syariah / HES / Muamalah (FSH) - Akreditasi: Unggul.
+- S1 Hukum Keluarga Islam / HKI (FSH) - Akreditasi: Unggul.
+- S1 Hukum Pidana Islam / HPI / Jinayah (FSH) - Akreditasi: Unggul.
+- S1 Hukum Tata Negara / HTN / Siyasah (FSH) - Akreditasi: Unggul.
+- S1 Perbandingan Mazhab (FSH) - Akreditasi: Unggul.
+- S1 Ilmu Falak (FSH) - Akreditasi: Baik Sekali.
+- S1 Ilmu Ekonomi (FEBI) - Akreditasi: Unggul.
+- S1 Ekonomi Syariah (FEBI) - Akreditasi: Baik Sekali (LAMEMBA).
+- S1 Manajemen (FEBI) - Akreditasi: Baik Sekali (LAMEMBA).
+- S1 Akuntansi (FEBI) - Akreditasi: Baik Sekali (LAMEMBA).
+- S1 Komunikasi dan Penyiaran Islam / KPI (FDK) - Akreditasi: Unggul.
+- S1 Bimbingan dan Konseling Islam / BKI (FDK) - Akreditasi: Unggul.
+- S1 Manajemen Dakwah / MD (FDK) - Akreditasi: Unggul.
+- S1 Ilmu Komunikasi / Ilkom (FDK) - Akreditasi: Baik Sekali.
+- S1 Pengembangan Masyarakat Islam / PMI (FDK) - Akreditasi: Baik Sekali.
+- S1 Psikologi (FPK) - Akreditasi: Unggul.
+- S1 Gizi (FPK) - Akreditasi: Baik Sekali (LAM-PTKes).
+- S1 Sosiologi (FISIP) - Akreditasi: Unggul.
+- S1 Ilmu Politik (FISIP) - Akreditasi: Unggul.
+- S1 Hubungan Internasional / HI (FISIP) - Akreditasi: Baik Sekali.
+- S1 Kedokteran dan Profesi Dokter (FK) - Akreditasi: Terakreditasi Pertama.
+- S2 Magister Ekonomi Syariah (Pascasarjana/FEBI) - Akreditasi: Unggul (berlaku hingga 5 September 2029).
+- S3 Doktor Ekonomi Syariah (Pascasarjana) - Akreditasi: Unggul (berlaku hingga 16 Juli 2031).
+- S2 Magister Studi Islam (Pascasarjana) - Akreditasi: Unggul (berlaku hingga 9 April 2029).
+- S3 Doktor Studi Islam (Pascasarjana) - Akreditasi: Unggul (berlaku hingga 11 Mei 2031).
+- S2 Magister Pendidikan Agama Islam / PAI (Pascasarjana/FTK) - Akreditasi: Unggul.
+- S3 Doktor Pendidikan Agama Islam / PAI (Pascasarjana) - Akreditasi: Unggul.
+- S2 Magister Ilmu Al-Qur'an dan Tafsir / IQT (Pascasarjana) - Akreditasi: Baik Sekali.
+- S3 Doktor Ilmu Al-Qur'an dan Tafsir / IQT (Pascasarjana) - Akreditasi: Unggul (berlaku hingga 13 Mei 2029).
+
+4. Program Beasiswa Resmi Mahasiswa UINSA Surabaya
 (Unit: Universitas; Topik: Beasiswa)
 Mahasiswa baru maupun mahasiswa aktif UINSA Surabaya dapat mengakses berbagai program beasiswa resmi yang diumumkan di uinsa.ac.id:
 - KIP Kuliah (Kartu Indonesia Pintar Kuliah): bantuan biaya pendidikan pemerintah bagi calon mahasiswa atau mahasiswa berprestasi akademik dengan keterbatasan ekonomi, melalui tahap seleksi administrasi, verifikasi berkas, dan wawancara.
@@ -16,14 +78,14 @@ Mahasiswa baru maupun mahasiswa aktif UINSA Surabaya dapat mengakses berbagai pr
 - Beasiswa BAZNAS: meliputi Beasiswa Cendekia BAZNAS (BCB) dan Program Cetak Sarjana (CESAR) kerja sama BAZNAS Kota Surabaya bagi mahasiswa kurang mampu yang berprestasi atau aktif berorganisasi.
 - Beasiswa Pemuda Tangguh dan Beasiswa Tahfidz: dukungan pembiayaan dari Pemkot Surabaya (Pemuda Tangguh) serta skema penghargaan hafiz/hafizah Al-Qur'an (Tahfidz) di lingkungan UINSA.
 
-3. Prosedur Bebas Pustaka, Cek Plagiasi Turnitin, dan Yudisium UINSA
+5. Prosedur Bebas Pustaka, Cek Plagiasi Turnitin, dan Yudisium UINSA
 (Unit: Universitas; Topik: Pedoman_Akademik)
 Sebelum mendaftar wisuda, mahasiswa tingkat akhir UINSA wajib menyelesaikan tahapan administrasi akademik berikut:
 - Cek Plagiasi Turnitin: Perpustakaan UINSA menyediakan layanan pengecekan similaritas karya ilmiah menggunakan Turnitin melalui formulir layanan daring perpustakaan (s.id/turnitinperpusuinsa) dengan melampirkan berkas PDF/Word; batas kemiripan (similarity index) umumnya diatur di bawah 20 persen sesuai ketentuan prodi atau jurnal.
 - Bebas Pustaka: Mahasiswa wajib melakukan unggah mandiri (self-upload) skripsi/tesis/disertasi ke repositori https://digilib.uinsa.ac.id, mengisi formulir kepuasan layanan, bergabung ke grup Telegram Perpustakaan UINSA untuk verifikasi petugas, serta memastikan tidak memiliki tanggungan pinjaman buku atau denda aktif.
 - Yudisium: Proses akademik resmi di tingkat fakultas untuk menetapkan kelulusan mahasiswa setelah memenuhi minimal 144 SKS dan seluruh syarat administrasi, mengumumkan IPK, serta mengukuhkan gelar akademik sebelum pelaksanaan wisuda universitas.
 
-4. International Office (IO UINSA) dan Satgas PPKS UINSA
+6. International Office (IO UINSA) dan Satgas PPKS UINSA
 (Unit: Universitas; Topik: Layanan_Kampus)
 Selain layanan akademik inti, UINSA Surabaya mengoperasikan unit pendukung strategis berikut:
 - International Office (IO UINSA): mengelola kerja sama akademik global, program pertukaran mahasiswa (student exchange), kunjungan dosen tamu internasional (visiting lecturer), dan penguatan jejaring menuju World Class University.

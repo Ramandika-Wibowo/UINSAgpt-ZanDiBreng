@@ -806,6 +806,43 @@ def _focus_context_for_query(question: str, context_text: str) -> str:
                     )
                     return "\n".join(p for p in (header, unit_line, best_bullet) if p)
 
+    # 6. Pertanyaan Akreditasi untuk 1 prodi spesifik pada daftar prodi (Topik: Akreditasi)
+    if re.search(r"\b(?:akreditasi|terakreditasi)\b", question, re.IGNORECASE) and not re.search(
+        r"\b(?:daftar|semua|seluruh|institusi|kampus\s+uinsa|universitas)\b", question, re.IGNORECASE
+    ):
+        acc_bullets = [
+            (idx_ln, ln)
+            for idx_ln, ln in enumerate(lines)
+            if ln.startswith("-") and " - akreditasi:" in ln.lower()
+        ]
+        if len(acc_bullets) >= 2:
+            q_toks = set(tokenize_for_bm25(question)) - {
+                "akreditasi", "terakreditasi", "status", "peringkat", "prodi", "program",
+                "studi", "jurusan", "fakultas", "uinsa", "surabaya", "s1", "s2", "s3",
+                "apa", "berapa", "bagaimana", "ban", "pt", "lam", "sk", "nomor", "masa", "berlaku",
+            }
+            if "sistem" not in question.lower():
+                q_toks.discard("informasi")
+            if q_toks:
+                scored_acc = [
+                    (len(q_toks & set(tokenize_for_bm25(ln.split(" - Akreditasi:", 1)[0]))), idx_ln, ln)
+                    for idx_ln, ln in acc_bullets
+                ]
+                best_hits = max(s[0] for s in scored_acc)
+                min_req = 2 if len(q_toks) >= 2 else 1
+                if best_hits >= min_req:
+                    matched = [(idx_ln, ln) for hits, idx_ln, ln in scored_acc if hits == best_hits]
+                    first_idx = matched[0][0]
+                    header = next(
+                        (lines[j] for j in range(first_idx - 1, -1, -1) if re.match(r"^\d+\.\s+", lines[j])),
+                        lines[0] if not lines[0].startswith("-") else "",
+                    )
+                    unit_line = next(
+                        (lines[j] for j in range(first_idx - 1, -1, -1) if lines[j].startswith("(Unit:")),
+                        "",
+                    )
+                    return "\n".join([p for p in [header, unit_line, *(ln for _, ln in matched)] if p])
+
     return context_text
 
 
@@ -903,6 +940,262 @@ def _format_complete_structured_list(
             title = re.sub(r"^\d+\.\s+", "", top_lines[0])
             bullets = "\n".join(f"- {item}" for item in prodi_bullets)
             return f"**{title}** UINSA Surabaya:\n\n{bullets}"
+
+    return None
+
+
+_HISTORY_Q_RE = re.compile(r"\b(?:pernah|sebelumnya|terdahulu|mantan|riwayat|masa\s+ke\s+masa|sejarah)\b", re.I)
+_LIST_Q_RE = re.compile(r"\b(?:daftar|siapa\s+saja|semua|seluruh|lengkap)\b", re.I)
+
+
+def _answer_leadership_query(
+    question: str,
+    chunks: list[dict[str, Any]],
+) -> tuple[str, list[dict[str, Any]]] | None:
+    """Jawaban ekstraktif untuk daftar/riwayat Rektor, Dekanat, dan Kaprodi/Sekprodi.
+
+    IndoT5 cenderung memotong & mencampur nama pada daftar panjang lintas chunk, jadi
+    kueri jabatan berbentuk daftar/riwayat/tahun dijawab langsung dari teks dokumen.
+    """
+    q = normalize_uinsa_terms(question, mode="expand").lower()
+    is_hist = bool(_HISTORY_Q_RE.search(q))
+    is_list = bool(_LIST_Q_RE.search(q))
+    hist_note = (
+        "\n\n_Catatan: dokumen referensi UINSA saat ini hanya memuat {what}; "
+        "daftar pejabat periode-periode sebelumnya belum tersedia._"
+    )
+
+    def _chunk(pred) -> dict[str, Any] | None:
+        return next((c for c in chunks if pred(c["text"])), None)
+
+    def _bullets(text: str) -> list[str]:
+        out: list[str] = []
+        for ln in text.splitlines():
+            ln = ln.strip().lstrip("-* ").strip()
+            if ln and ln not in out and ":" in ln:
+                out.append(ln)
+        return out
+
+    # 1. Rektor: daftar dari masa ke masa / rektor pada tahun tertentu
+    year_m = re.search(r"\b(19[6-9]\d|20[0-3]\d)\b", q)
+    if re.search(r"(?<!wakil )\brektor\b", q) and (is_hist or is_list or year_m):
+        src = _chunk(lambda t: "Daftar Lengkap Rektor" in t)
+        if src:
+            line = next(ln for ln in src["text"].splitlines() if "daftar lengkap Rektor" in ln)
+            rows = re.findall(r"\((\d+)\)\s*(.+?)\s*\((?:periode\s+)?(\d{4})-(\d{4})[^)]*\)", line)
+            if rows:
+                used = [src]
+                if year_m and not (is_hist or is_list):
+                    y = int(year_m.group(1))
+                    hit = [r for r in rows if int(r[2]) <= y < int(r[3])] or [r for r in rows if int(r[3]) == y]
+                    if not hit:
+                        return NO_INFO_RESPONSE, used
+                    _, name, a, b = hit[0]
+                    answer = f"Rektor UINSA Surabaya pada tahun {y} adalah **{name}** (menjabat {a}–{b})."
+                else:
+                    items = "\n".join(f"{i}. {name} ({a}–{b})" for i, name, a, b in rows)
+                    answer = (
+                        f"Daftar lengkap **{len(rows)} Rektor** IAIN/UIN Sunan Ampel Surabaya "
+                        f"dari masa ke masa:\n\n{items}"
+                    )
+                if re.search(r"\bwakil\s+rektor\b", q):
+                    wr_hist = _chunk(lambda t: "Riwayat Wakil Rektor UINSA" in t) if is_hist else None
+                    if wr_hist:
+                        used.append(wr_hist)
+                        wr_lines = [b for b in _bullets(wr_hist["text"]) if b.lower().startswith("periode")]
+                        answer += "\n\n**Riwayat Wakil Rektor UINSA (2018–2030):**\n" + "\n".join(f"- {b}" for b in wr_lines)
+                    else:
+                        wr = _chunk(lambda t: "Topik: Rektorat" in t and "Riwayat Wakil Rektor" not in t)
+                        if wr:
+                            used.append(wr)
+                            wr_lines = [b for b in _bullets(wr["text"]) if b.lower().startswith("wakil rektor")]
+                            answer += "\n\n**Wakil Rektor periode 2026–2030:**\n" + "\n".join(f"- {b}" for b in wr_lines)
+                            if is_hist:
+                                answer += hist_note.format(what="Wakil Rektor periode 2026–2030")
+                return answer, used
+
+    # 1b. Riwayat Wakil Rektor saja (tanpa kata 'rektor' terpisah)
+    if re.search(r"\bwakil\s+rektor\b", q) and (is_hist or year_m):
+        wr_hist = _chunk(lambda t: "Riwayat Wakil Rektor UINSA" in t)
+        if wr_hist:
+            wr_lines = [b for b in _bullets(wr_hist["text"]) if b.lower().startswith("periode")]
+            if year_m and not is_hist:
+                y = int(year_m.group(1))
+                hit = [b for b in wr_lines if (pm := re.search(r"(\d{4})-(\d{4})", b)) and int(pm.group(1)) <= y <= int(pm.group(2))]
+                if hit:
+                    return f"Jajaran Wakil Rektor UINSA Surabaya pada tahun {y}:\n\n- {hit[0]}", [wr_hist]
+            elif wr_lines:
+                return (
+                    "Riwayat jajaran **Wakil Rektor UINSA Surabaya** yang tercatat pada dokumen resmi:\n\n"
+                    + "\n".join(f"- {b}" for b in wr_lines)
+                ), [wr_hist]
+
+    # 2. Dekanat suatu fakultas (daftar / riwayat Dekan & Wakil Dekan)
+    if re.search(r"\b(?:dekan|dekanat|wakil\s+dekan|wadek)\b", q) and (is_hist or is_list or year_m):
+        # Cek dahulu apakah tersedia chunk riwayat lintas periode (mis. Riwayat Dekan FST 2014-2030)
+        if is_hist or year_m:
+            for c in chunks:
+                hm = re.match(r"\d+\.\s+Riwayat Dekan dan Wakil Dekan Fakultas (.+?) \((.+?)\)", c["text"])
+                if not hm:
+                    continue
+                acr = [a.strip().lower() for a in hm.group(2).split("/")]
+                if hm.group(1).lower() in q or any(re.search(rf"\b{re.escape(a)}\b", q) for a in acr):
+                    hlines = [b for b in _bullets(c["text"]) if b.lower().startswith("periode")]
+                    if year_m and not is_hist:
+                        y = int(year_m.group(1))
+                        hit = [b for b in hlines if (pm := re.search(r"(\d{4})-(\d{4})", b)) and int(pm.group(1)) <= y < int(pm.group(2))]
+                        if hit:
+                            return f"Dekan/Dekanat **Fakultas {hm.group(1)} ({hm.group(2)})** UINSA pada tahun {y}:\n\n- {hit[0]}", [c]
+                    elif hlines:
+                        return (
+                            f"Riwayat **Dekan dan Wakil Dekan Fakultas {hm.group(1)} ({hm.group(2)})** UINSA Surabaya (2014–2030):\n\n"
+                            + "\n".join(f"- {b}" for b in hlines)
+                        ), [c]
+        for c in chunks:
+            m = re.match(r"\d+\.\s+Dekanat Fakultas (.+?) \((.+?)\)", c["text"])
+            if not m:
+                continue
+            acr = [a.strip().lower() for a in m.group(2).split("/")]
+            if m.group(1).lower() in q or any(re.search(rf"\b{re.escape(a)}\b", q) for a in acr):
+                lines = [b for b in _bullets(c["text"]) if re.match(r"(?:Dekan|Wakil Dekan)", b)]
+                if not lines:
+                    break
+                answer = (
+                    f"Pimpinan Dekanat **Fakultas {m.group(1)} ({m.group(2)})** UINSA periode 2026–2030:\n\n"
+                    + "\n".join(f"- {b}" for b in lines)
+                )
+                if is_hist:
+                    answer += hist_note.format(what="jajaran Dekanat periode 2026–2030")
+                return answer, [c]
+
+    # 3. Riwayat Kaprodi/Sekprodi suatu prodi
+    if is_hist and re.search(r"\b(?:kaprodi|sekprodi|ketua\s+pro\w*|sekretaris\s+pro\w*)\b", q):
+        best: tuple[int, str, dict[str, Any]] | None = None
+        for c in chunks:
+            if "Topik: Program_Studi" not in c["text"]:
+                continue
+            for b in _bullets(c["text"]):
+                pm = re.match(r"(?:S1|S2|S3|Profesi)\s+(?:Magister\s+|Doktor\s+)?(.+?)(?:\s+\(.*?\))?\s+-\s+", b)
+                if pm and pm.group(1).lower() in q and (best is None or len(pm.group(1)) > best[0]):
+                    best = (len(pm.group(1)), b, c)
+        if best:
+            _, line, c = best
+            answer = f"Data pejabat prodi yang tercatat di dokumen referensi UINSA:\n\n- {line}"
+            if "sekprodi" in q or "sekretaris" in q:
+                if "Sekprodi" not in line:
+                    answer += "\n\nNama Sekretaris Prodi untuk prodi ini belum tercantum di dokumen referensi."
+            answer += hist_note.format(what="pejabat prodi saat ini (dan pejabat sebelumnya bila disebutkan)")
+            return answer, [c]
+
+    return None
+
+
+def _answer_accreditation_query(
+    question: str,
+    chunks: list[dict[str, Any]],
+) -> tuple[str, list[dict[str, Any]]] | None:
+    """Jawaban presisi untuk pertanyaan akreditasi prodi/fakultas/institusi UINSA
+    agar model tidak mencampur daftar prodi Unggul dan Baik Sekali.
+    """
+    q_low = question.lower().strip()
+    if not re.search(r"\b(?:akreditasi|terakreditasi)\b", q_low):
+        return None
+    # Jangan tangani kueri kampus lain, prodi fiktif (fallback ke guard), atau biaya/gelar/kaprodi
+    if _EXTERNAL_CAMPUS_RE.search(q_low) or re.search(r"\b(?:gelar|kaprodi|sekprodi|biaya|ukt|tarif|beasiswa)\b", q_low):
+        return None
+    acc_chunks = [c for c in chunks if "Topik: Akreditasi" in c["text"]]
+    if not acc_chunks:
+        return None
+
+    # 1. Akreditasi institusi UINSA (bila tidak menyebut prodi atau fakultas tertentu)
+    q_norm = normalize_uinsa_terms(question, mode="expand").lower()
+    if re.search(r"\b(?:institusi|perguruan\s+tinggi|kampus|universitas)\b", q_low) or re.fullmatch(
+        r"(?:apa\s+)?(?:status\s+|peringkat\s+)?akreditasi\s+uinsa(?:\s+surabaya)?\??", q_low
+    ):
+        inst_c = next((c for c in acc_chunks if "Akreditasi Institusi Unggul" in c["text"]), None)
+        if inst_c:
+            return (
+                "UIN Sunan Ampel (UINSA) Surabaya meraih peringkat **Akreditasi Institusi Unggul** "
+                "berdasarkan **SK BAN-PT No. 1877/SK/BAN-PT/Ak.Ppj/PT/X/2024**, berlaku **10 April 2024 hingga 10 April 2029**."
+            ), [inst_c]
+
+    # 2. Kumpulkan seluruh baris akreditasi per-prodi (`- S1/S2/S3 <Prodi> (<Fak>) - Akreditasi: ...`)
+    entries: list[tuple[str, str, str, dict[str, Any]]] = []
+    for c in acc_chunks:
+        for ln in c["text"].splitlines():
+            s = ln.strip()
+            if s.startswith("-") and " - Akreditasi:" in s:
+                left, right = s.lstrip("- ").split(" - Akreditasi:", 1)
+                entries.append((left.strip(), right.strip(), s.lstrip("- ").strip(), c))
+    if not entries:
+        return None
+
+    # 3. Cek apakah menanyakan akreditasi seluruh prodi pada 1 fakultas (mis. 'akreditasi prodi fst')
+    fac_map = {
+        "FST": r"\b(?:fst|saintek|sains\s+dan\s+teknologi)\b",
+        "FTK": r"\b(?:ftk|ftik|tarbiyah)\b",
+        "FUF": r"\b(?:fuf|ushuluddin)\b",
+        "FAHUM": r"\b(?:fahum|fah|adab\s+dan\s+humaniora)\b",
+        "FSH": r"\b(?:fsh|syariah\s+dan\s+hukum)\b",
+        "FEBI": r"\b(?:febi|ekonomi\s+dan\s+bisnis\s+islam)\b",
+        "FDK": r"\b(?:fdk|dakwah\s+dan\s+komunikasi)\b",
+        "FPK": r"\b(?:fpk|psikologi\s+dan\s+kesehatan)\b",
+        "FISIP": r"\b(?:fisip|ilmu\s+sosial\s+dan\s+ilmu\s+politik)\b",
+        "FK": r"\b(?:fk|fakultas\s+kedokteran)\b",
+        "Pascasarjana": r"\b(?:pascasarjana|pasca\s+sarjana)\b",
+    }
+    q_toks = set(tokenize_for_bm25(question)) - {
+        "akreditasi", "terakreditasi", "status", "peringkat", "prodi", "program", "studi",
+        "jurusan", "fakultas", "uinsa", "surabaya", "s1", "s2", "s3", "apa", "berapa",
+        "bagaimana", "ban", "pt", "lam", "sk", "nomor", "masa", "berlaku", "daftar", "semua",
+    }
+    if "sistem" not in q_low:
+        q_toks.discard("informasi")
+
+    # Cocokkan prodi spesifik terlebih dahulu (memastikan setiap kata pembeda prodi ada pada nama prodi)
+    jenjang_req = re.findall(r"\b(s1|s2|s3|magister|doktor)\b", q_low)
+    matched: list[tuple[int, str, str, dict[str, Any]]] = []
+    for left, right, full_ln, c in entries:
+        left_low = left.lower()
+        # Cocokkan nama prodi (sebelum tanda kurung fakultas) agar tidak tertukar kode fakultas
+        prodi_part = re.sub(r"\([^)]*\)\s*$", "", left_low).strip()
+        prodi_toks = set(tokenize_for_bm25(prodi_part))
+        # Ekstrak juga alias setelah '/' (mis. PBI, HES, PAI)
+        aliases = [a.strip() for a in re.sub(r"^(?:s1|s2|s3)\s+(?:magister\s+|doktor\s+)?", "", prodi_part).split("/")]
+        exact_alias = any(al and re.search(rf"\b{re.escape(al)}\b", q_low) for al in aliases)
+        tok_hits = len(q_toks & prodi_toks)
+        if exact_alias or (q_toks and tok_hits == len(q_toks)):
+            if jenjang_req:
+                if not any(re.search(rf"\b{j}\b", left_low) for j in jenjang_req):
+                    continue
+            matched.append((100 if exact_alias else tok_hits, full_ln, right, c))
+
+    if matched:
+        max_sc = max(m[0] for m in matched)
+        top_m = [m for m in matched if m[0] == max_sc]
+        # Jika user menanyakan Nomor SK / masa berlaku tapi baris prodi tidak mencantumkannya, kembalikan None (biarkan guard menolak)
+        if re.search(r"\b(?:nomor\s+sk|no\.?\s*sk)\b", q_low) and not any("no. sk:" in m[2].lower() for m in top_m):
+            return None
+        used_c: list[dict[str, Any]] = []
+        for _, _, _, c in top_m:
+            if c not in used_c:
+                used_c.append(c)
+        if len(top_m) == 1:
+            return f"Status akreditasi resmi di UINSA Surabaya:\n\n- **{top_m[0][1]}**", used_c
+        bullets = "\n".join(f"- {m[1]}" for m in top_m)
+        return f"Status akreditasi resmi di UINSA Surabaya:\n\n{bullets}", used_c
+
+    # 4. Bila tidak ada prodi spesifik tapi menyebut 1 fakultas (mis. 'akreditasi prodi fst')
+    for fac_code, pat in fac_map.items():
+        if re.search(pat, q_norm, re.I):
+            fac_rows = [(full_ln, c) for left, _, full_ln, c in entries if f"({fac_code}" in left or f"/{fac_code})" in left]
+            if fac_rows:
+                used_c = []
+                for _, c in fac_rows:
+                    if c not in used_c:
+                        used_c.append(c)
+                bullets = "\n".join(f"- {ln}" for ln, _ in fac_rows)
+                return f"Daftar status akreditasi resmi program studi **{fac_code}** UINSA Surabaya:\n\n{bullets}", used_c
 
     return None
 
@@ -1487,6 +1780,22 @@ class UinsaGPTEngine:
             }
 
         retrieval_query = _enrich_followup_query(cleaned_question, chat_history)
+        leadership = _answer_leadership_query(retrieval_query, self.chunks)
+        if leadership is not None:
+            return {
+                "answer": leadership[0],
+                "sources": [{**c, "rrf_score": 0.0} for c in leadership[1]],
+                "is_mock_mode": self.is_mock_mode,
+                "retriever_mode": self.retriever_mode,
+            }
+        accred = _answer_accreditation_query(retrieval_query, self.chunks)
+        if accred is not None:
+            return {
+                "answer": accred[0],
+                "sources": [{**c, "rrf_score": 0.0} for c in accred[1]],
+                "is_mock_mode": self.is_mock_mode,
+                "retriever_mode": self.retriever_mode,
+            }
         sources = self.retrieve(retrieval_query, top_k=top_k)
         if not sources:
             return {

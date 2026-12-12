@@ -6,8 +6,8 @@
 
 ## Arsitektur & Fitur Utama (V14)
 
-1. **Basis Pengetahuan 15 Dokumen Multi-Sumber (`data/raw/` → 251 Chunk)**
-   - Bersumber dari `uinsa.ac.id`, direktori profil resmi `uinsa.ac.id/dosen` (713 profil pendidikan & spesialisasi dosen), Kemenag RI, LPDP, SNPMB, dan rujukan publik transportasi/peringkat kampus: profil & sejarah 1961–2013, 11 periode Rektor, jajaran Rektorat & Biro, Dekanat 10 Fakultas + Pascasarjana, 78+ Prodi lengkap (Kaprodi, Sekprodi, Kepala Laboratorium), lokasi & transportasi Suroboyo Bus Kampus 1 & 2, jalur PMB lengkap (SNBP, SNBT, SPAN-PTKIN, UM-PTKIN, Mandiri), UKT/Tarisa, Beasiswa BIB Kemenag–LPDP & KIP-K, layanan IT/PUSTIPD, SKEK/SKPI, ULT, banding UKT/cuti, direktori dosen terpadu 73 Prodi, gelar akademik & profil lulusan, serta akreditasi prodi.
+1. **Basis Pengetahuan 16 Dokumen Multi-Sumber (`data/raw/` → 257 Chunk)**
+   - Bersumber dari `uinsa.ac.id`, direktori profil resmi `uinsa.ac.id/dosen` (713 profil pendidikan & spesialisasi dosen), Kemenag RI, LPDP, SNPMB, dan rujukan publik transportasi/peringkat kampus: profil & sejarah 1961–2013, 11 periode Rektor, riwayat Wakil Rektor (2018–2030) & Dekan/Wadek FST (2014–2030), jajaran Rektorat & Biro, Dekanat 10 Fakultas + Pascasarjana, 78+ Prodi lengkap (Kaprodi, Sekprodi, Kepala Laboratorium), lokasi & transportasi Suroboyo Bus Kampus 1 & 2, jalur PMB lengkap (SNBP, SNBT, SPAN-PTKIN, UM-PTKIN, Mandiri), UKT/Tarisa, Beasiswa BIB Kemenag–LPDP & KIP-K, layanan IT/PUSTIPD, SKEK/SKPI, ULT, banding UKT/cuti, direktori dosen terpadu 73 Prodi, gelar akademik & profil lulusan, serta status akreditasi resmi terstruktur per-prodi (`47+` prodi + institusi).
 2. **Preprocessing & Normalisasi Domain UINSA (`src/text_utils.py`)**
    - Pembersihan teks otomatis (termasuk normalisasi apostrof seperti `syari'ah → syariah`), ekspansi dua arah 90+ singkatan/alias kampus (`FST`/`Saintek`, `FEBI`, `FTK`/`FTIK`, `FSH`, `FDK`, `FUF`, `FAHUM`, `FPK`, `FISIP`, `FK`, `Sisfo`, `Ilkom`, `SIAKAD`, `Tarisa`, `SKEK`, `SKPI`, `BIB`, `PUSTIPD`, `Kalab`, `KTM`, dll.), dan chunking berbasis bagian.
 3. **Hybrid Retrieval + Anti-Halusinasi (`src/build_index.py` & `src/rag_engine.py`)**
@@ -44,7 +44,7 @@ uinsagpt/
 ├── DESIGN.md                                # Spesifikasi visual Minimalist Retro Pixel Art
 ├── .streamlit/config.toml                   # Konfigurasi tema & font Streamlit
 ├── data/
-│   ├── raw/                                 # 15 dokumen referensi resmi UINSA & multi-sumber (.txt)
+│   ├── raw/                                 # 16 dokumen referensi resmi UINSA & multi-sumber (.txt)
 │   └── dataset/
 │       └── Dataset_Uinsa14.csv              # Dataset QA final V14 (3.577 baris)
 ├── models/
@@ -61,7 +61,7 @@ uinsagpt/
 ├── tests/
 │   ├── test_rag_guards.py                   # Tes regresi guard RAG & normalisasi
 │   └── test_ui_app.py                       # Tes headless AppTest antarmuka Streamlit
-├── vectorstore/                             # Indeks Hybrid FAISS + BM25 (251 chunk)
+├── vectorstore/                             # Indeks Hybrid FAISS + BM25 (257 chunk)
 ├── requirements.txt
 ├── requirements_colab.txt
 └── README.md
