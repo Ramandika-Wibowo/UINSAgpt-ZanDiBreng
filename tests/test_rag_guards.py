@@ -326,6 +326,27 @@ def run_all_tests() -> None:
     assert _answer_ukt_query("bagaimana alur daftar ulang pmb dan berkas ukt uinsa?", ukt_chunks) is None
     assert _answer_ukt_query("biaya kuliah s2 sains data uinsa", ukt_chunks) is None
 
+    # 15. Daftar jalur seleksi PMB (termasuk typo 'jalur pendaftara PMB Uinsa' & 'jalur PMB uinsa')
+    pmb_jalur_chunk = {
+        "text": (
+            "1. Jalur Seleksi Masuk S1 dan Pascasarjana (PMB 2026/2027)\n"
+            "(Unit: Universitas; Topik: PMB)\n"
+            "Seluruh informasi resmi pendaftaran mahasiswa baru UINSA dipusatkan pada portal https://pmb.uinsa.ac.id.\n"
+            "- Jalur Seleksi Nasional S1:\n"
+            "(1) SNBP (Seleksi Nasional Berdasarkan Prestasi): berbasis nilai rapor.\n"
+            "(2) SNBT (Seleksi Nasional Berdasarkan Tes): berbasis skor UTBK.\n"
+            "(3) SPAN-PTKIN: berbasis nilai rapor PTKIN.\n"
+            "(4) UM-PTKIN: ujian SSE/CBT PTKIN.\n"
+            "- Jalur Seleksi Mandiri UINSA 2026/2027:\n"
+            "(1) Mandiri Prestasi S1 berbayar: seleksi berkas tiga kategori.\n"
+            "(2) Mandiri Reguler S1 berbayar: CBT lokal UINSA."
+        )
+    }
+    for q_pmb in ("jalur pendaftara PMB Uinsa", "jalur PMB uinsa", "apa saja jalur masuk uinsa"):
+        ans_p = _format_complete_structured_list(q_pmb, [pmb_jalur_chunk])
+        assert ans_p is not None and "SNBP" in ans_p and "UM-PTKIN" in ans_p and "Mandiri Prestasi" in ans_p, f"{q_pmb} -> {ans_p}"
+    assert _format_complete_structured_list("syarat daftar ulang PMB uinsa", [pmb_jalur_chunk]) is None
+
 
 
 

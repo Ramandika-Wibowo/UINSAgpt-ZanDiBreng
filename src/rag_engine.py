@@ -875,6 +875,26 @@ def _format_complete_structured_list(
             bullets = "\n".join(f"- {item}" for item in prodi_bullets)
             return f"**{title}** UINSA Surabaya:\n\n{bullets}"
 
+    # 4. Daftar lengkap Jalur Seleksi Masuk / PMB (cegah IndoT5 mencampur deskripsi SNBP dengan Mandiri Prestasi)
+    is_pmb_jalur_list = (
+        bool(re.search(r"\b(?:jalur\s+(?:seleksi|masuk|pendaftar\w*|pmb|kuliah)|penerimaan\s+mahasiswa\s+baru)\b", q_low))
+        and not re.search(
+            r"\b(?:daftar\s+ulang|registrasi|berkas|syarat|biaya|formulir|ukt|beasiswa|kedokteran|pascasarjana|s2|s3|jadwal|alur)\b",
+            q_low,
+        )
+    )
+    if is_pmb_jalur_list and "Topik: PMB" in top_txt and "jalur seleksi masuk" in top_lines[0].lower():
+        body_lines = [ln for ln in top_lines[1:] if not ln.startswith("(Unit:")]
+        formatted: list[str] = []
+        for ln in body_lines:
+            if ln.startswith("- "):
+                formatted.append(f"\n**{ln.lstrip('- ').strip()}**")
+            elif re.match(r"^\(\d+\)\s+", ln):
+                formatted.append(f"- {ln}")
+            else:
+                formatted.append(ln)
+        return "\n".join(formatted).strip()
+
     return None
 
 
@@ -1678,8 +1698,8 @@ class UinsaGPTEngine:
             else set()
         )
         is_pmb_jalur_query = bool(
-            re.search(r"\b(?:jalur\s+(?:seleksi|masuk|pendaftaran)|seleksi\s+masuk|penerimaan\s+mahasiswa\s+baru)\b", cleaned_query, re.IGNORECASE)
-            and not re.search(r"\b(?:kedokteran|pascasarjana|syarat\s+mandiri|biaya\s+formulir)\b", cleaned_query, re.IGNORECASE)
+            re.search(r"\b(?:jalur\s+(?:seleksi|masuk|pendaftar\w*|pmb|kuliah)|seleksi\s+masuk|penerimaan\s+mahasiswa\s+baru)\b", cleaned_query, re.IGNORECASE)
+            and not re.search(r"\b(?:kedokteran|pascasarjana|syarat|biaya|formulir|daftar\s+ulang|registrasi|berkas|alur)\b", cleaned_query, re.IGNORECASE)
         )
         is_unit_head_query = bool(
             re.search(r"\b(?:ketua|kepala|pimpinan)\b", cleaned_query, re.IGNORECASE)
@@ -1807,9 +1827,9 @@ class UinsaGPTEngine:
             if is_pmb_jalur_query and "Topik: PMB" in ch_txt:
                 first_line = ch_txt.splitlines()[0].lower()
                 if "jalur seleksi" in first_line:
-                    rrf_score *= 1.80
-                elif "persyaratan" in first_line:
-                    rrf_score *= 0.55
+                    rrf_score *= 2.20
+                elif "persyaratan" in first_line or "registrasi ulang" in first_line:
+                    rrf_score *= 0.40
             if re.search(r"\b(?:tarisa|cara\s+bayar|virtual\s+account|banding|keringanan|bank\s+mitra|ipi|spi|uang\s+pangkal)\b", cleaned_query, re.IGNORECASE):
                 if "Topik: UKT_Tarisa" in ch_txt:
                     rrf_score *= 1.95
