@@ -19,7 +19,7 @@ from src.rag_engine import (
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_TEST_FILE = PROJECT_ROOT / "data" / "dataset" / "Dataset_Uinsa12.csv"
+DEFAULT_TEST_FILE = PROJECT_ROOT / "data" / "dataset" / "Dataset_Uinsa14.csv"
 
 
 def normalize_answer(text: str) -> str:

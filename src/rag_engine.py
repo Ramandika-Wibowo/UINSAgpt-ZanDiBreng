@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 import os
-import pickle
 import re
-from collections import Counter
 from pathlib import Path
 from typing import Any
+
+from rank_bm25 import BM25Okapi
 
 from src.text_utils import (
     NO_INFO_RESPONSE,
@@ -29,46 +28,6 @@ DEFAULT_MODEL_DIR = PROJECT_ROOT / "models" / "uinsagpt_model"
 DEFAULT_VECTORSTORE_DIR = PROJECT_ROOT / "vectorstore"
 DEFAULT_RAW_DIR = PROJECT_ROOT / "data" / "raw"
 DEFAULT_EMBEDDING_MODEL = "intfloat/multilingual-e5-small"
-
-
-class _SimpleBM25:
-    """Implementasi Okapi BM25 ringan tanpa dependensi eksternal untuk fallback Mock Mode."""
-
-    def __init__(self, corpus: list[list[str]], k1: float = 1.5, b: float = 0.75) -> None:
-        self.k1 = k1
-        self.b = b
-        self.corpus_size = len(corpus)
-        self.doc_freqs: list[Counter[str]] = []
-        self.doc_lens: list[int] = []
-        df: Counter[str] = Counter()
-
-        for doc in corpus:
-            freq = Counter(doc)
-            self.doc_freqs.append(freq)
-            self.doc_lens.append(len(doc))
-            for term in freq:
-                df[term] += 1
-
-        self.avgdl = (sum(self.doc_lens) / self.corpus_size) if self.corpus_size else 1.0
-        self.idf: dict[str, float] = {
-            term: math.log((self.corpus_size - count + 0.5) / (count + 0.5) + 1.0)
-            for term, count in df.items()
-        }
-
-    def get_scores(self, query_tokens: list[str]) -> list[float]:
-        scores: list[float] = []
-        for idx, freq in enumerate(self.doc_freqs):
-            doc_len = self.doc_lens[idx]
-            score = 0.0
-            for token in query_tokens:
-                if token not in freq:
-                    continue
-                tf = freq[token]
-                idf = self.idf.get(token, 0.0)
-                denom = tf + self.k1 * (1.0 - self.b + self.b * (doc_len / self.avgdl))
-                score += idf * ((tf * (self.k1 + 1.0)) / denom)
-            scores.append(score)
-        return scores
 
 
 def _has_finetuned_model(model_dir: Path) -> bool:
@@ -330,7 +289,7 @@ _ANCHOR_ENTITY_GROUPS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
 
 _UPPERCASE_ACRONYMS_RE = re.compile(
     r"\b(uinsa|fst|fsh|febi|fuf|ftk|ftik|fdk|fpk|fisip|fah|fahum|fk|ukt|pmb|siakad|ppid|"
-    r"lp2m|lpm|p2b|kip|ipi|spi|psdal|epit|pbak|ukm|ukk|ppg|s1|s2|s3)\b",
+    r"lp2m|lpm|p2b|pustipd|skek|skpi|bib|ktm|ult|aakk|aupk|pusbis|kip|ipi|spi|psdal|epit|pbak|ukm|ukk|ppg|s1|s2|s3)\b",
     re.IGNORECASE,
 )
 _QWORD_RE = re.compile(
@@ -383,6 +342,8 @@ def _normalize_question_for_generation(question: str) -> str:
     q = re.sub(r"\b(?:wr|wakil\s+rektor)\s*(?:3|iii)\b", "Wakil Rektor III", q, flags=re.IGNORECASE)
     q = re.sub(r"^(?:kalau|kalo|lalu|terus|trus)\s+", "", q, flags=re.IGNORECASE)
     q = re.sub(r"\b(?:ketua|kepala)\s+lab(?:oratorium)?\b|\bkalab\b", "Kepala Laboratorium", q, flags=re.IGNORECASE)
+    q = re.sub(r"\bketua\s+(pustipd|p2b|spi|biro(?:\s+(?:aakk|aupk))?|perpustakaan)\b", r"Kepala \1", q, flags=re.IGNORECASE)
+    q = re.sub(r"\bketua\s+(?:pusat\s+)?ma'?had\b", "Kepala Pusat Ma'had Al-Jami'ah", q, flags=re.IGNORECASE)
     q = re.sub(r"\bdata\s+sains\b", "Sains Data", q, flags=re.IGNORECASE)
     q = re.sub(r"\b(?:fakultas\s+)?saintek\b", "Fakultas Sains dan Teknologi (FST)", q, flags=re.IGNORECASE)
     q = re.sub(r"\bsisfo\b", "Sistem Informasi", q, flags=re.IGNORECASE)
@@ -643,6 +604,19 @@ _LECTURER_Q_RE = re.compile(
 )
 
 
+def _wrap_focused_lines(lines: list[str], first_idx: int, kept_lines: list[str]) -> str:
+    """Membungkus baris bullet terpilih dengan judul seksi & header (Unit:; Topik:) terdekat."""
+    header = next(
+        (lines[j] for j in range(first_idx - 1, -1, -1) if re.match(r"^\d+\.\s+", lines[j])),
+        lines[0] if not lines[0].startswith(("-", "*")) else "",
+    )
+    unit_line = next(
+        (lines[j] for j in range(first_idx - 1, -1, -1) if lines[j].startswith("(Unit:")),
+        "",
+    )
+    return "\n".join(p for p in (header, unit_line, *kept_lines) if p)
+
+
 def _focus_context_for_query(question: str, context_text: str) -> str:
     """Menyaring baris bullet tidak relevan pada daftar panjang agar atensi IndoT5 tepat ke entitas target."""
     lines = [ln.strip() for ln in context_text.splitlines() if ln.strip()]
@@ -656,8 +630,8 @@ def _focus_context_for_query(question: str, context_text: str) -> str:
         re.IGNORECASE,
     ):
         bullets = [
-            ln
-            for ln in lines
+            (idx_ln, ln)
+            for idx_ln, ln in enumerate(lines)
             if ln.startswith(("-", "*")) and ("kaprodi:" in ln.lower() or "sekprodi:" in ln.lower())
         ]
         if len(bullets) >= 3:
@@ -670,32 +644,11 @@ def _focus_context_for_query(question: str, context_text: str) -> str:
                 q_toks.update({"sains", "data"})
             if q_toks:
                 best_hits, best_idx, best_bullet = max(
-                    (
-                        (len(q_toks & set(tokenize_for_bm25(ln))), idx_ln, ln)
-                        for idx_ln, ln in enumerate(lines)
-                        if ln.startswith(("-", "*")) and ("kaprodi:" in ln.lower() or "sekprodi:" in ln.lower())
-                    ),
+                    ((len(q_toks & set(tokenize_for_bm25(ln))), idx_ln, ln) for idx_ln, ln in bullets),
                     key=lambda x: x[0],
                 )
                 if best_hits >= 1:
-                    header = next(
-                        (
-                            lines[j]
-                            for j in range(best_idx - 1, -1, -1)
-                            if re.match(r"^\d+\.\s+", lines[j])
-                        ),
-                        lines[0] if not lines[0].startswith(("-", "*")) else "",
-                    )
-                    unit_line = next(
-                        (
-                            lines[j]
-                            for j in range(best_idx - 1, -1, -1)
-                            if lines[j].startswith("(Unit:")
-                        ),
-                        "",
-                    )
-                    norm_bullet = "- " + best_bullet.lstrip("-* ").strip()
-                    return "\n".join(p for p in (header, unit_line, norm_bullet) if p)
+                    return _wrap_focused_lines(lines, best_idx, ["- " + best_bullet.lstrip("-* ").strip()])
 
     # 2. Pertanyaan nominal/UKT khusus Fakultas Kedokteran di antara beberapa bullet UKT umum
     if re.search(r"\b(?:kedokteran|fk)\b", question, re.IGNORECASE) and re.search(
@@ -713,13 +666,13 @@ def _focus_context_for_query(question: str, context_text: str) -> str:
         if fk_bullets:
             header = lines[0] if not lines[0].startswith("-") else ""
             unit_line = next((ln for ln in lines[:3] if ln.startswith("(Unit:")), "")
-            return "\n".join([p for p in [header, unit_line, *fk_bullets] if p])
+            return "\n".join(p for p in (header, unit_line, *fk_bullets) if p)
 
     # 3. Pertanyaan gelar / profil lulusan untuk 1 prodi spesifik pada daftar prodi FST
     if re.search(r"\b(?:gelar|profil\s+lulusan)\b", question, re.IGNORECASE) and not (
         len(lines) >= 2 and "Topik: Profil_Lulusan" in lines[1]
     ):
-        deg_bullets = [ln for ln in lines if ln.startswith("-") and "gelar:" in ln.lower()]
+        deg_bullets = [(idx_ln, ln) for idx_ln, ln in enumerate(lines) if ln.startswith("-") and "gelar:" in ln.lower()]
         if len(deg_bullets) >= 2:
             q_toks = set(tokenize_for_bm25(question)) - {
                 "gelar", "profil", "lulusan", "prodi", "program", "studi", "fakultas",
@@ -730,55 +683,32 @@ def _focus_context_for_query(question: str, context_text: str) -> str:
                 q_toks.discard("informasi")
             if q_toks:
                 best_hits, best_idx, best_bullet = max(
-                    (
-                        (len(q_toks & set(tokenize_for_bm25(ln))), idx_ln, ln)
-                        for idx_ln, ln in enumerate(lines)
-                        if ln.startswith("-") and "gelar:" in ln.lower()
-                    ),
+                    ((len(q_toks & set(tokenize_for_bm25(ln))), idx_ln, ln) for idx_ln, ln in deg_bullets),
                     key=lambda x: x[0],
                 )
                 if best_hits >= 1:
-                    header = next(
-                        (lines[j] for j in range(best_idx - 1, -1, -1) if re.match(r"^\d+\.\s+", lines[j])),
-                        lines[0] if not lines[0].startswith("-") else "",
-                    )
-                    unit_line = next(
-                        (lines[j] for j in range(best_idx - 1, -1, -1) if lines[j].startswith("(Unit:")),
-                        "",
-                    )
-                    return "\n".join(p for p in (header, unit_line, best_bullet) if p)
+                    return _wrap_focused_lines(lines, best_idx, [best_bullet])
 
     # 4. Pertanyaan Kepala Laboratorium (Kalab / Ketua Lab) untuk 1 fakultas spesifik
     if re.search(r"\b(?:kalab|ketua\s+lab(?:oratorium)?|kepala\s+lab(?:oratorium)?)\b", question, re.IGNORECASE):
-        kalab_bullets = [ln for ln in lines if ln.startswith("-") and "kepala laboratorium" in ln.lower()]
+        kalab_bullets = [(idx_ln, ln) for idx_ln, ln in enumerate(lines) if ln.startswith("-") and "kepala laboratorium" in ln.lower()]
         if len(kalab_bullets) >= 2:
             q_toks = set(tokenize_for_bm25(question)) - {
                 "kalab", "kepala", "ketua", "lab", "laboratorium", "fakultas", "uinsa", "surabaya", "siapa",
             }
             if q_toks:
                 best_hits, best_idx, best_bullet = max(
-                    (
-                        (len(q_toks & set(tokenize_for_bm25(ln))), idx_ln, ln)
-                        for idx_ln, ln in enumerate(lines)
-                        if ln.startswith("-") and "kepala laboratorium" in ln.lower()
-                    ),
+                    ((len(q_toks & set(tokenize_for_bm25(ln))), idx_ln, ln) for idx_ln, ln in kalab_bullets),
                     key=lambda x: x[0],
                 )
                 if best_hits >= 1:
-                    header = next(
-                        (lines[j] for j in range(best_idx - 1, -1, -1) if re.match(r"^\d+\.\s+", lines[j])),
-                        lines[0] if not lines[0].startswith("-") else "",
-                    )
-                    unit_line = next(
-                        (lines[j] for j in range(best_idx - 1, -1, -1) if lines[j].startswith("(Unit:")),
-                        "",
-                    )
-                    return "\n".join(p for p in (header, unit_line, best_bullet) if p)
+                    return _wrap_focused_lines(lines, best_idx, [best_bullet])
 
     # 5. Pertanyaan Riwayat Pendidikan (Lulusan) atau Spesialisasi Keilmuan 1 dosen spesifik pada Topik: Profil_Dosen
     if _is_person_education_query(question) or _PERSON_SPEC_Q_RE.search(question):
         prof_bullets = [
-            ln for ln in lines
+            (idx_ln, ln)
+            for idx_ln, ln in enumerate(lines)
             if ln.startswith("-") and ("riwayat pendidikan" in ln.lower() or "spesialisasi keilmuan" in ln.lower())
         ]
         if len(prof_bullets) >= 2:
@@ -788,33 +718,17 @@ def _focus_context_for_query(question: str, context_text: str) -> str:
             }
             if q_toks:
                 best_hits, best_idx, best_bullet = max(
-                    (
-                        (len(q_toks & set(tokenize_for_bm25(ln.split(" - ", 1)[0]))), idx_ln, ln)
-                        for idx_ln, ln in enumerate(lines)
-                        if ln.startswith("-") and ("riwayat pendidikan" in ln.lower() or "spesialisasi keilmuan" in ln.lower())
-                    ),
+                    ((len(q_toks & set(tokenize_for_bm25(ln.split(" - ", 1)[0]))), idx_ln, ln) for idx_ln, ln in prof_bullets),
                     key=lambda x: x[0],
                 )
                 if best_hits >= 1:
-                    header = next(
-                        (lines[j] for j in range(best_idx - 1, -1, -1) if re.match(r"^\d+\.\s+", lines[j])),
-                        lines[0] if not lines[0].startswith("-") else "",
-                    )
-                    unit_line = next(
-                        (lines[j] for j in range(best_idx - 1, -1, -1) if lines[j].startswith("(Unit:")),
-                        "",
-                    )
-                    return "\n".join(p for p in (header, unit_line, best_bullet) if p)
+                    return _wrap_focused_lines(lines, best_idx, [best_bullet])
 
     # 6. Pertanyaan Akreditasi untuk 1 prodi spesifik pada daftar prodi (Topik: Akreditasi)
     if re.search(r"\b(?:akreditasi|terakreditasi)\b", question, re.IGNORECASE) and not re.search(
         r"\b(?:daftar|semua|seluruh|institusi|kampus\s+uinsa|universitas)\b", question, re.IGNORECASE
     ):
-        acc_bullets = [
-            (idx_ln, ln)
-            for idx_ln, ln in enumerate(lines)
-            if ln.startswith("-") and " - akreditasi:" in ln.lower()
-        ]
+        acc_bullets = [(idx_ln, ln) for idx_ln, ln in enumerate(lines) if ln.startswith("-") and " - akreditasi:" in ln.lower()]
         if len(acc_bullets) >= 2:
             q_toks = set(tokenize_for_bm25(question)) - {
                 "akreditasi", "terakreditasi", "status", "peringkat", "prodi", "program",
@@ -829,19 +743,28 @@ def _focus_context_for_query(question: str, context_text: str) -> str:
                     for idx_ln, ln in acc_bullets
                 ]
                 best_hits = max(s[0] for s in scored_acc)
-                min_req = 2 if len(q_toks) >= 2 else 1
-                if best_hits >= min_req:
+                if best_hits >= (2 if len(q_toks) >= 2 else 1):
                     matched = [(idx_ln, ln) for hits, idx_ln, ln in scored_acc if hits == best_hits]
-                    first_idx = matched[0][0]
-                    header = next(
-                        (lines[j] for j in range(first_idx - 1, -1, -1) if re.match(r"^\d+\.\s+", lines[j])),
-                        lines[0] if not lines[0].startswith("-") else "",
-                    )
-                    unit_line = next(
-                        (lines[j] for j in range(first_idx - 1, -1, -1) if lines[j].startswith("(Unit:")),
-                        "",
-                    )
-                    return "\n".join([p for p in [header, unit_line, *(ln for _, ln in matched)] if p])
+                    return _wrap_focused_lines(lines, matched[0][0], [ln for _, ln in matched])
+
+    # 7. Pertanyaan pimpinan unit/UPT/biro/lembaga spesifik (mis. Kepala PUSTIPD, P2B, LPM, LP2M, SPI, Biro)
+    if re.search(r"\b(?:ketua|kepala|pimpinan)\b", question, re.IGNORECASE) and re.search(
+        r"\b(?:pustipd|p2b|ma'?had|mahad|perpustakaan|io|international\s+office|lpm|lp2m|lppm|spi|biro|aakk|aupk|pusbis)\b",
+        question,
+        re.IGNORECASE,
+    ):
+        unit_bullets = [(idx_ln, ln) for idx_ln, ln in enumerate(lines) if ln.startswith("-") and ":" in ln]
+        if len(unit_bullets) >= 2:
+            q_toks = set(tokenize_for_bm25(question)) - {
+                "ketua", "kepala", "pimpinan", "siapa", "uinsa", "surabaya", "pusat", "unit", "lembaga", "biro",
+            }
+            if q_toks:
+                best_hits, best_idx, best_bullet = max(
+                    ((len(q_toks & set(tokenize_for_bm25(ln))), idx_ln, ln) for idx_ln, ln in unit_bullets),
+                    key=lambda x: x[0],
+                )
+                if best_hits >= 1:
+                    return _wrap_focused_lines(lines, best_idx, [best_bullet])
 
     return context_text
 
@@ -1030,8 +953,10 @@ def _answer_leadership_query(
                     + "\n".join(f"- {b}" for b in wr_lines)
                 ), [wr_hist]
 
-    # 2. Dekanat suatu fakultas (daftar / riwayat Dekan & Wakil Dekan)
-    if re.search(r"\b(?:dekan|dekanat|wakil\s+dekan|wadek)\b", q) and (is_hist or is_list or year_m):
+    # 2. Dekanat suatu fakultas (daftar / riwayat / jajaran Dekanat = Dekan + Wakil Dekan I-III)
+    if re.search(r"\b(?:dekan|dekanat|wakil\s+dekan|wadek)\b", q) and (
+        is_hist or is_list or year_m or re.search(r"\bdekanat\b", q)
+    ):
         # Cek dahulu apakah tersedia chunk riwayat lintas periode (mis. Riwayat Dekan FST 2014-2030)
         if is_hist or year_m:
             for c in chunks:
@@ -1086,6 +1011,24 @@ def _answer_leadership_query(
                     answer += "\n\nNama Sekretaris Prodi untuk prodi ini belum tercantum di dokumen referensi."
             answer += hist_note.format(what="pejabat prodi saat ini (dan pejabat sebelumnya bila disebutkan)")
             return answer, [c]
+
+    # 4. Pimpinan Biro / Lembaga / SPI / UPT (PUSTIPD, P2B, Ma'had, IO, LPM, LP2M, SPI, Biro AAKK/AUPK)
+    if (
+        not _PRIVATE_OR_UNPUBLISHED_RE.search(question)
+        and not re.search(r"\b(?:hp|wa|whatsapp|telepon|telp|gaji|rumah|pribadi|password|reset)\b", q)
+        and re.search(r"\b(?:ketua|kepala|pimpinan)\b", q)
+        and re.search(r"\b(?:pustipd|p2b|ma'?had|mahad|io|international\s+office|lpm|lp2m|lppm|spi|aakk|aupk)\b", q)
+    ):
+        unit_toks = {
+            t for t in tokenize_for_bm25(question)
+            if t not in {"ketua", "kepala", "pimpinan", "siapa", "uinsa", "surabaya", "pusat", "unit", "lembaga", "biro"}
+        }
+        for c in chunks:
+            if "Topik: UPT_Pusat" not in c["text"] and "Topik: Biro_Lembaga" not in c["text"]:
+                continue
+            for b in _bullets(c["text"]):
+                if "dipimpin oleh" in b.lower() and unit_toks and (unit_toks & set(tokenize_for_bm25(b.split(":", 1)[0]))):
+                    return f"Pimpinan unit resmi di UINSA Surabaya (periode 2026–2030):\n\n- **{b}**", [c]
 
     return None
 
@@ -1289,22 +1232,17 @@ class UinsaGPTEngine:
             logger.exception(self.model_status_reason)
 
     def _load_retriever(self) -> None:
-        """Memuat indeks Hybrid FAISS + BM25, atau fallback ke demo retriever dari data/raw."""
+        """Memuat indeks Hybrid FAISS + BM25 dari chunks.json (tanpa pickle.load), atau fallback ke data/raw."""
         faiss_path = self.vectorstore_dir / "faiss_index.bin"
-        bm25_path = self.vectorstore_dir / "bm25_index.pkl"
         chunks_path = self.vectorstore_dir / "chunks.json"
         meta_path = self.vectorstore_dir / "index_meta.json"
 
-        has_built_index = (
-            faiss_path.is_file() and bm25_path.is_file() and chunks_path.is_file()
-        )
-
-        if has_built_index:
+        if faiss_path.is_file() and chunks_path.is_file():
             with chunks_path.open("r", encoding="utf-8") as f:
                 self.chunks = json.load(f)
-            with bm25_path.open("rb") as f:
-                bm25_payload = pickle.load(f)
-            self.bm25_index = bm25_payload["bm25"]
+            # Bangun BM25Okapi langsung dari chunks.json (<15 ms) agar bebas risiko deserialisasi pickle
+            tokenized = [tokenize_for_bm25(c.get("normalized_text") or c["text"]) for c in self.chunks]
+            self.bm25_index = BM25Okapi(tokenized) if tokenized else None
 
             if meta_path.is_file():
                 with meta_path.open("r", encoding="utf-8") as f:
@@ -1375,12 +1313,7 @@ class UinsaGPTEngine:
             self.retriever_mode = "empty"
             return
 
-        try:
-            from rank_bm25 import BM25Okapi
-
-            self.bm25_index = BM25Okapi(tokenized_corpus)
-        except ImportError:
-            self.bm25_index = _SimpleBM25(tokenized_corpus)
+        self.bm25_index = BM25Okapi(tokenized_corpus)
 
         self.retriever_mode = "in_memory_demo"
         logger.info(
@@ -1487,9 +1420,20 @@ class UinsaGPTEngine:
             re.search(r"\b(?:jalur\s+(?:seleksi|masuk|pendaftaran)|seleksi\s+masuk|penerimaan\s+mahasiswa\s+baru)\b", cleaned_query, re.IGNORECASE)
             and not re.search(r"\b(?:kedokteran|pascasarjana|syarat\s+mandiri|biaya\s+formulir)\b", cleaned_query, re.IGNORECASE)
         )
+        is_unit_head_query = bool(
+            re.search(r"\b(?:ketua|kepala|pimpinan)\b", cleaned_query, re.IGNORECASE)
+            and re.search(
+                r"\b(?:pustipd|p2b|ma'?had|mahad|perpustakaan|io|international\s+office|lpm|lp2m|lppm|spi|biro|aakk|aupk|pusbis)\b",
+                cleaned_query,
+                re.IGNORECASE,
+            )
+        )
+        is_history_or_past_year = bool(_HISTORY_Q_RE.search(cleaned_query)) or any(
+            int(y) < 2026 for y in re.findall(r"\b(19\d{2}|20\d{2})\b", cleaned_query)
+        )
         is_it_reset_query = bool(
             re.search(r"\b(?:kata\s+sandi|reset\s+(?:akun|password|kata\s+sandi)|lupa\s+password|helpdesk|email\s+institusi|wi-?fi\s+kampus)\b", cleaned_query, re.IGNORECASE)
-        )
+        ) and not is_unit_head_query
         is_prodi_role_query = bool(
             re.search(r"\b(?:kaprodi|ketua\s+pro(?:gram\s+)?studi|sekprodi|sekretaris\s+pro(?:di|gram\s+studi))\b", cleaned_query, re.IGNORECASE)
         )
@@ -1584,6 +1528,14 @@ class UinsaGPTEngine:
                     rrf_score *= 0.55
             if is_it_reset_query and "Topik: Layanan_IT_PUSTIPD" in ch_txt:
                 rrf_score *= 2.10
+            if is_unit_head_query:
+                if "Topik: UPT_Pusat" in ch_txt or "Topik: Biro_Lembaga" in ch_txt:
+                    rrf_score *= 2.40
+                elif "Topik: Layanan_IT_PUSTIPD" in ch_txt or "Topik: Layanan_Kampus" in ch_txt:
+                    rrf_score *= 0.20
+            if not is_history_or_past_year and "16_riwayat_pimpinan" in self.chunks[idx]["source"]:
+                # Jangan biarkan chunk riwayat periode lama membajak kueri pimpinan aktif 2026-2030
+                rrf_score *= 0.10
             if not is_degree_query and "Topik: Gelar_Profil_Lulusan" in ch_txt:
                 rrf_score *= 0.35
             if not is_accred_query and "Topik: Akreditasi" in ch_txt:
@@ -1643,13 +1595,14 @@ class UinsaGPTEngine:
         max_new_tokens: int = 352,
         max_input_length: int = 768,
         source_chunks: list[str] | None = None,
+        assume_grounded: bool = False,
     ) -> str:
         """Menghasilkan jawaban secara deterministik (do_sample=False) dari konteks gabungan."""
         if not context_text or not context_text.strip():
             return NO_INFO_RESPONSE
 
         gen_question = _normalize_question_for_generation(question)
-        if not _is_grounded_in_context(gen_question, context_text, source_chunks=source_chunks):
+        if not assume_grounded and not _is_grounded_in_context(gen_question, context_text, source_chunks=source_chunks):
             return NO_INFO_RESPONSE
 
         if self.is_mock_mode or self.model is None or self.tokenizer is None:
@@ -1685,6 +1638,21 @@ class UinsaGPTEngine:
         raw_answer = self.tokenizer.decode(output_ids[0], skip_special_tokens=True).strip()
         cleaned = _clean_generated_answer(raw_answer)
         verified = _verify_generated_answer(question, context_text, cleaned)
+        # Fallback anti-false-refusal: jika konteks gabungan (>1 chunk) memicu penolakan padahal chunk #1
+        # sendiri valid & terdukung, ulangi generasi 1x memakai chunk #1 yang lebih ringkas.
+        if (
+            verified == NO_INFO_RESPONSE
+            and source_chunks
+            and len(source_chunks) >= 2
+            and _is_grounded_in_context(gen_question, source_chunks[0], source_chunks=[source_chunks[0]])
+        ):
+            return self.generate_from_context(
+                question=question,
+                context_text=source_chunks[0],
+                max_new_tokens=max_new_tokens,
+                max_input_length=max_input_length,
+                source_chunks=[source_chunks[0]],
+            )
         return _ensure_lecturer_profile_attribute(gen_question, focused_context, verified)
 
     def _generate_mock_answer(
@@ -1821,9 +1789,16 @@ class UinsaGPTEngine:
             }
 
         # Saring chunk ekor yang tidak relevan (tidak punya hit BM25 & jauh di bawah skor FAISS teratas)
+        is_hist_ask = bool(_HISTORY_Q_RE.search(retrieval_query)) or any(
+            int(y) < 2026 for y in re.findall(r"\b(19\d{2}|20\d{2})\b", retrieval_query)
+        )
         filtered_sources = [sources[0]]
         top_bm25 = sources[0].get("bm25_score") or 0.0
         for src in sources[1:]:
+            if not is_hist_ask and "16_riwayat_pimpinan" in src["source"] and "16_riwayat_pimpinan" not in sources[0]["source"]:
+                continue
+            if not is_hist_ask and "Daftar Lengkap Rektor" in src["text"] and "Topik: Rektorat" in sources[0]["text"]:
+                continue
             b_score = src.get("bm25_score") or 0.0
             f_score = src.get("faiss_score")
             has_strong_bm25 = b_score > 0.0 and (top_bm25 <= 0.0 or b_score >= top_bm25 * 0.35)
@@ -1837,21 +1812,20 @@ class UinsaGPTEngine:
 
         # Gunakan retrieval_query yang sudah diperkaya hanya bila _enrich_followup_query memang mendeteksi follow-up
         gen_q = retrieval_query if retrieval_query != cleaned_question else cleaned_question
+        chunk_texts = [src["text"] for src in filtered_sources]
+        combined_context = "\n\n".join(chunk_texts)
+        is_grounded = _is_grounded_in_context(
+            _normalize_question_for_generation(gen_q),
+            combined_context,
+            source_chunks=chunk_texts,
+        )
 
-        if self.is_mock_mode:
+        if not is_grounded:
+            answer = NO_INFO_RESPONSE
+        elif self.is_mock_mode:
             answer = self._generate_mock_answer(gen_q, filtered_sources)
         else:
-            chunk_texts = [src["text"] for src in filtered_sources]
-            combined_context = "\n\n".join(chunk_texts)
-            complete_list_answer = (
-                _format_complete_structured_list(gen_q, filtered_sources)
-                if _is_grounded_in_context(
-                    _normalize_question_for_generation(gen_q),
-                    combined_context,
-                    source_chunks=chunk_texts,
-                )
-                else None
-            )
+            complete_list_answer = _format_complete_structured_list(gen_q, filtered_sources)
             if complete_list_answer is not None:
                 answer = complete_list_answer
             else:
@@ -1859,6 +1833,7 @@ class UinsaGPTEngine:
                     question=gen_q,
                     context_text=combined_context,
                     source_chunks=chunk_texts,
+                    assume_grounded=True,
                 )
 
         return {

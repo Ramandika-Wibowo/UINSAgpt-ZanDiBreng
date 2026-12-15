@@ -199,6 +199,53 @@ def run_all_tests() -> None:
     focused_acc = _focus_context_for_query("akreditasi sistem informasi uinsa", acc_chunks[0]["text"])
     assert "Sistem Informasi" in focused_acc and "Biologi" not in focused_acc, focused_acc
 
+    # 12. Normalisasi & fokus konteks pimpinan UPT/PUSTIPD + proteksi retrieval pimpinan aktif vs 16_riwayat
+    assert _normalize_question_for_generation("ketua pustipd uinsa") == "Siapa Kepala PUSTIPD UINSA?"
+    upt_ctx = (
+        "4. Unit Pelaksana Teknis (UPT) dan Pusat Layanan Strategis\n"
+        "(Unit: Universitas; Topik: UPT_Pusat)\n"
+        "- Pusat Pengembangan Bahasa (P2B): Dipimpin oleh Kepala P2B Mohamad Budiono, S.Ag., M.Pd.I.\n"
+        "- Pusat Sistem Teknologi Informasi dan Pangkalan Data (PUSTIPD): Dipimpin oleh Kepala PUSTIPD Dr. Achmad Teguh Wibowo, M.T.\n"
+        "- International Office (IO): Dipimpin oleh Dr. Nabiela Naily."
+    )
+    focused_upt = _focus_context_for_query("Siapa Kepala PUSTIPD UINSA?", upt_ctx)
+    assert "Achmad Teguh Wibowo" in focused_upt and "Mohamad Budiono" not in focused_upt, focused_upt
+
+    # Pastikan retrieval pimpinan aktif tidak dibajak 16_riwayat_pimpinan, ketua pustipd memilih UPT_Pusat,
+    # dan Mock Mode tetap menerapkan grounding guard anti-halusinasi
+    from rank_bm25 import BM25Okapi
+    from src.rag_engine import UinsaGPTEngine
+    eng_lite = UinsaGPTEngine.__new__(UinsaGPTEngine)
+    eng_lite.rrf_k = 5
+    eng_lite.faiss_index = None
+    eng_lite.embedder = None
+    eng_lite.is_mock_mode = True
+    eng_lite.retriever_mode = "bm25_chunks"
+    eng_lite.chunks = [
+        {"chunk_id": 0, "source": "02_rektorat_biro_lembaga_upt_uinsa.txt", "chunk_index": 0,
+         "text": "1. Pimpinan Rektorat UINSA Periode 2026-2030\n(Unit: Universitas; Topik: Rektorat)\nRektor UINSA periode 2026-2030 adalah Prof. Dr. Masdar Hilmy.",
+         "normalized_text": "Pimpinan Rektorat UINSA Periode 2026-2030 Rektor UINSA Prof Masdar Hilmy"},
+        {"chunk_id": 1, "source": "16_riwayat_pimpinan_periode_sebelumnya_uinsa.txt", "chunk_index": 0,
+         "text": "1. Riwayat Wakil Rektor UINSA\n(Unit: Universitas; Topik: Rektorat)\nRiwayat Rektor dan Wakil Rektor 2018-2030.",
+         "normalized_text": "Riwayat Wakil Rektor UINSA Rektor Wakil Rektor 2018 2022 2026 2030"},
+        {"chunk_id": 2, "source": "14_layanan_it_pustipd_skek_skpi_kemahasiswaan_uinsa.txt", "chunk_index": 2,
+         "text": "3. Layanan IT PUSTIPD: Reset Kata Sandi\n(Unit: Universitas; Topik: Layanan_IT_PUSTIPD)\nPUSTIPD PUSTIPD reset password email PUSTIPD.",
+         "normalized_text": "Layanan IT PUSTIPD Reset Kata Sandi PUSTIPD PUSTIPD reset password email PUSTIPD"},
+        {"chunk_id": 3, "source": "02_rektorat_biro_lembaga_upt_uinsa.txt", "chunk_index": 3,
+         "text": "4. Unit Pelaksana Teknis (UPT)\n(Unit: Universitas; Topik: UPT_Pusat)\n- PUSTIPD: Dipimpin oleh Kepala PUSTIPD Dr. Achmad Teguh Wibowo, M.T.",
+         "normalized_text": "Unit Pelaksana Teknis UPT PUSTIPD Kepala PUSTIPD Dr Achmad Teguh Wibowo"},
+        {"chunk_id": 4, "source": "12_akreditasi_beasiswa_layanan_kampus_uinsa.txt", "chunk_index": 0,
+         "text": "1. Status Akreditasi FST\n(Unit: FST; Topik: Akreditasi)\n- S1 Teknik Lingkungan (FST) - Akreditasi: Unggul.",
+         "normalized_text": "Status Akreditasi FST S1 Teknik Lingkungan Akreditasi Unggul"},
+    ]
+    eng_lite.bm25_index = BM25Okapi([tokenize_for_bm25(c["normalized_text"]) for c in eng_lite.chunks])
+    r_rek = eng_lite.retrieve("siapa rektor uinsa", top_k=2)
+    assert r_rek[0]["source"].startswith("02_"), r_rek
+    r_pus = eng_lite.retrieve("ketua pustipd uinsa", top_k=2)
+    assert r_pus[0]["source"].startswith("02_") and r_pus[0]["chunk_index"] == 3, r_pus
+    # Mock Mode wajib menolak prodi fiktif (sebelumnya melewati _is_grounded_in_context)
+    assert eng_lite.ask("akreditasi teknik mesin uinsa", top_k=2)["answer"] == NO_INFO_RESPONSE
+
 
 
 if __name__ == "__main__":
