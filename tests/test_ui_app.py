@@ -34,12 +34,21 @@ with warnings.catch_warnings(record=True) as caught:
     bottom_inputs = [el for el in at.chat_input if el.key == "bottom_chat_input"]
     assert bottom_inputs, "Expected bottom_chat_input in active chat state!"
 
-    # 3. Reset percakapan restores empty hero state
-    reset_btns = [b for b in at.sidebar.button if b.key == "reset_chat_btn"]
-    assert reset_btns, "Expected reset_chat_btn in sidebar!"
-    reset_btns[0].click().run(timeout=30)
-    assert not at.exception, f"Reset exception: {at.exception}"
-    assert [el for el in at.chat_input if el.key == "hero_chat_input"], "Reset did not restore hero_chat_input!"
+    # 3. Mulai Chat baru -> hero kembali tampil & percakapan lama tercatat di Riwayat chat sidebar
+    new_btns = [b for b in at.sidebar.button if b.key == "new_chat_btn"]
+    assert new_btns, "Expected new_chat_btn in sidebar!"
+    new_btns[0].click().run(timeout=30)
+    assert not at.exception, f"New chat exception: {at.exception}"
+    assert [el for el in at.chat_input if el.key == "hero_chat_input"], "Chat baru did not restore hero_chat_input!"
+
+    hist_btns = [b for b in at.sidebar.button if (b.key or "").startswith("chat_hist_")]
+    assert len(hist_btns) == 1 and "prodi fst" in hist_btns[0].label.lower(), f"Expected 'prodi fst' in sidebar history, got: {[b.label for b in hist_btns]}"
+
+    # 4. Klik riwayat lama -> percakapan lama terbuka kembali beserta pesannya
+    hist_btns[0].click().run(timeout=30)
+    assert not at.exception, f"Switch chat exception: {at.exception}"
+    assert len(at.get("chat_message")) >= 2, "Switching back to previous chat did not restore its messages!"
+    assert [el for el in at.chat_input if el.key == "bottom_chat_input"], "Restored chat missing bottom_chat_input!"
 
     st_warnings = [w for w in caught if "streamlit" in str(w.filename).lower() and "deprecated" in str(w.message).lower()]
     assert not st_warnings, f"Deprecated Streamlit warnings: {[str(w.message) for w in st_warnings]}"

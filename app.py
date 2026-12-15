@@ -84,13 +84,33 @@ def load_uinsagpt_engine(
 
 
 def _init_session_state() -> None:
-    if "messages" not in st.session_state:
-        st.session_state.messages = []
+    chats: dict[str, list[dict[str, Any]]] = st.session_state.setdefault("chats", {})
+    if "chat_id" not in st.session_state or st.session_state["chat_id"] not in chats:
+        new_id = uuid.uuid4().hex[:10]
+        st.session_state["chat_id"] = new_id
+        chats[new_id] = []
 
 
-def _reset_chat() -> None:
-    st.session_state.messages = []
+def _new_chat() -> None:
+    chats: dict[str, list[dict[str, Any]]] = st.session_state["chats"]
+    open_id: str = st.session_state["chat_id"]
+    if chats.get(open_id):
+        new_id = uuid.uuid4().hex[:10]
+        chats[new_id] = []
+        st.session_state["chat_id"] = new_id
     st.session_state.pop("hero_suggestions", None)
+
+
+def _open_chat(chat_id: str) -> None:
+    if chat_id in st.session_state["chats"]:
+        st.session_state["chat_id"] = chat_id
+    st.session_state.pop("hero_suggestions", None)
+
+
+def _chat_title(messages: list[dict[str, Any]]) -> str:
+    first = next((m["content"] for m in messages if m.get("role") == "user"), "Percakapan baru")
+    cleaned = " ".join(first.split())
+    return f"{cleaned[:42]}..." if len(cleaned) > 42 else cleaned
 
 
 def _render_sources_expander(sources: list[dict[str, Any]], msg_id: str) -> None:
@@ -130,10 +150,14 @@ def _render_chat_message(msg: dict[str, Any], idx: int) -> None:
 
 def main() -> None:
     _init_session_state()
+    chats: dict[str, list[dict[str, Any]]] = st.session_state["chats"]
+    open_id: str = st.session_state["chat_id"]
+    messages: list[dict[str, Any]] = chats.setdefault(open_id, [])
+
     st.html(PIXEL_THEME_CSS)
     st.html(build_animated_background())
 
-    # Sidebar Kontrol & Status Model bergaya retro pixel-art
+    # Sidebar Kontrol, Riwayat Chat & Status Model bergaya retro pixel-art
     with st.sidebar:
         st.html(
             f'<div class="pixel-brand-row">{pixel_mascot_html()}'
@@ -142,6 +166,35 @@ def main() -> None:
         st.caption(
             "Asisten Informasi Akademik & Kampus UIN Sunan Ampel Surabaya"
         )
+
+        st.button(
+            "Chat baru",
+            icon=":material/edit_square:",
+            type="secondary",
+            width="stretch",
+            key="new_chat_btn",
+            on_click=_new_chat,
+        )
+
+        non_empty_chats = [(cid, c_msgs) for cid, c_msgs in reversed(list(chats.items())) if c_msgs]
+        with st.container(key="sidebar_history_card"):
+            st.caption("Riwayat chat")
+            if not non_empty_chats:
+                st.caption("Belum ada riwayat percakapan.")
+            else:
+                with st.container(gap=None):
+                    for cid, c_msgs in non_empty_chats:
+                        title = _chat_title(c_msgs)
+                        is_active = cid == open_id
+                        st.button(
+                            f"**▸ {title}**" if is_active else title,
+                            type="tertiary",
+                            wrap=False,
+                            width="stretch",
+                            key=f"chat_hist_{cid}",
+                            on_click=_open_chat,
+                            args=(cid,),
+                        )
 
         st.space("small")
         mode_choice = st.segmented_control(
@@ -204,15 +257,6 @@ def main() -> None:
             key="top_k_slider",
             help="Disarankan 1-2 agar konteks selaras dengan pelatihan IndoT5 V14 (maks 768 token).",
         )
-
-        st.button(
-            "Reset percakapan",
-            icon=":material/refresh:",
-            type="secondary",
-            width="stretch",
-            key="reset_chat_btn",
-            on_click=_reset_chat,
-        )
         st.html(pixel_sidebar_grass_html())
 
     # Header atas minimalis retro pixel-art
@@ -226,8 +270,9 @@ def main() -> None:
 
     prompt: str | None = None
     hero_slot = st.empty()
+    was_empty = not messages
 
-    if not st.session_state.messages:
+    if was_empty:
         # Layar awal terpusat bergaya arkade 8-bit dengan Twin Towers di latar bawah
         with hero_slot.container(key="pixel_hero_shell"):
             st.html(
@@ -256,7 +301,7 @@ def main() -> None:
                 prompt = SUGGESTIONS[selected_pill]
     else:
         # Mode percakapan aktif: tampilkan riwayat + chat_input mengambang di bawah
-        for idx, msg in enumerate(st.session_state.messages):
+        for idx, msg in enumerate(messages):
             _render_chat_message(msg, idx)
 
         typed_bottom = st.chat_input(
@@ -270,12 +315,20 @@ def main() -> None:
     if prompt:
         if hero_slot is not None:
             hero_slot.empty()
+        if was_empty:
+            # Tampilkan input nonaktif (tombol enter abu-abu) saat jawaban pertama sedang diproses
+            st.chat_input(
+                "Menunggu jawaban UINsaGPT...",
+                key="pending_chat_input",
+                disabled=True,
+            )
+
+        # Pindahkan percakapan aktif ke urutan teratas daftar riwayat sidebar
+        chats[open_id] = chats.pop(open_id)
 
         user_msg_id = uuid.uuid4().hex[:10]
-        st.session_state.messages.append(
-            {"id": user_msg_id, "role": "user", "content": prompt}
-        )
-        _render_chat_message(st.session_state.messages[-1], len(st.session_state.messages) - 1)
+        messages.append({"id": user_msg_id, "role": "user", "content": prompt})
+        _render_chat_message(messages[-1], len(messages) - 1)
 
         bot_msg_id = uuid.uuid4().hex[:10]
         with st.chat_message("assistant", avatar=":material/smart_toy:"):
@@ -283,13 +336,13 @@ def main() -> None:
                 result = engine.ask(
                     question=prompt,
                     top_k=top_k,
-                    chat_history=st.session_state.messages[:-1],
+                    chat_history=messages[:-1],
                 )
             with st.container(key=f"chat_bubble_assistant_{bot_msg_id}"):
                 st.markdown(result["answer"])
                 _render_sources_expander(result["sources"], msg_id=bot_msg_id)
 
-        st.session_state.messages.append(
+        messages.append(
             {
                 "id": bot_msg_id,
                 "role": "assistant",

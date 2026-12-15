@@ -362,7 +362,8 @@ section[data-testid="stSidebar"] {{
 }}
 
 .st-key-sidebar_status_card,
-.st-key-sidebar_retriever_card {{
+.st-key-sidebar_retriever_card,
+.st-key-sidebar_history_card {{
     background: #06264D;
     border: 2px solid #00C8D7;
     border-radius: 4px;
@@ -374,7 +375,35 @@ section[data-testid="stSidebar"] {{
     border-color: #00E5A0;
 }}
 
-.st-key-reset_chat_btn button {{
+.st-key-sidebar_history_card {{
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 0.58rem 0.65rem;
+}}
+
+.st-key-sidebar_history_card button {{
+    justify-content: flex-start !important;
+    text-align: left !important;
+    color: #A9BED5 !important;
+    border: 1px solid transparent !important;
+    border-radius: 4px !important;
+    padding: 0.28rem 0.48rem !important;
+    min-height: 2rem !important;
+}}
+
+.st-key-sidebar_history_card button:hover {{
+    background: rgba(0, 200, 215, 0.14) !important;
+    border-color: #00C8D7 !important;
+    color: #F2F7FF !important;
+}}
+
+.st-key-sidebar_history_card button:has(strong) {{
+    background: rgba(0, 229, 160, 0.14) !important;
+    border-color: #00E5A0 !important;
+    color: #00E5A0 !important;
+}}
+
+.st-key-new_chat_btn button {{
     background: #06264D !important;
     border: 2px solid #00E5A0 !important;
     border-radius: 4px !important;
@@ -386,7 +415,7 @@ section[data-testid="stSidebar"] {{
     transition: transform 0.12s ease, background 0.12s ease;
 }}
 
-.st-key-reset_chat_btn button:hover {{
+.st-key-new_chat_btn button:hover {{
     background: #093566 !important;
     color: #00E5A0 !important;
     transform: translateY(-1px);
@@ -486,7 +515,8 @@ section[data-testid="stSidebar"] {{
 
 /* === 4. INPUT CHAT & TOMBOL SARAN ARKADE === */
 .st-key-hero_chat_input [data-testid="stChatInput"],
-.st-key-bottom_chat_input [data-testid="stChatInput"] {{
+.st-key-bottom_chat_input [data-testid="stChatInput"],
+.st-key-pending_chat_input [data-testid="stChatInput"] {{
     background: rgba(6, 38, 77, 0.94) !important;
     border: 2px solid #00E5A0 !important;
     border-radius: 6px !important;
@@ -500,21 +530,46 @@ section[data-testid="stSidebar"] {{
 }}
 
 .st-key-hero_chat_input [data-testid="stChatInput"] textarea,
-.st-key-bottom_chat_input [data-testid="stChatInput"] textarea {{
+.st-key-bottom_chat_input [data-testid="stChatInput"] textarea,
+.st-key-pending_chat_input [data-testid="stChatInput"] textarea {{
     color: #F2F7FF !important;
 }}
 
 .st-key-hero_chat_input [data-testid="stChatInput"] textarea::placeholder,
-.st-key-bottom_chat_input [data-testid="stChatInput"] textarea::placeholder {{
+.st-key-bottom_chat_input [data-testid="stChatInput"] textarea::placeholder,
+.st-key-pending_chat_input [data-testid="stChatInput"] textarea::placeholder {{
     color: #A9BED5 !important;
 }}
 
+/* Tombol Enter aktif (prompt terisi & model siap): hijau neon */
 .st-key-hero_chat_input [data-testid="stChatInputSubmitButton"],
-.st-key-bottom_chat_input [data-testid="stChatInputSubmitButton"] {{
+.st-key-bottom_chat_input [data-testid="stChatInputSubmitButton"],
+.st-key-pending_chat_input [data-testid="stChatInputSubmitButton"] {{
     background: #00E5A0 !important;
     color: #031A38 !important;
     border-radius: 4px !important;
     border: 1px solid #00C8D7 !important;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}}
+
+.st-key-hero_chat_input [data-testid="stChatInputSubmitButton"]:hover:not(:disabled),
+.st-key-bottom_chat_input [data-testid="stChatInputSubmitButton"]:hover:not(:disabled) {{
+    background: #2BF4B6 !important;
+}}
+
+/* Tombol Enter nonaktif (prompt kosong atau model sedang berjalan): abu-abu */
+.st-key-hero_chat_input [data-testid="stChatInputSubmitButton"]:disabled,
+.st-key-bottom_chat_input [data-testid="stChatInputSubmitButton"]:disabled,
+.st-key-pending_chat_input [data-testid="stChatInputSubmitButton"],
+.st-key-hero_chat_input [data-testid="stChatInputSubmitButton"][aria-disabled="true"],
+.st-key-bottom_chat_input [data-testid="stChatInputSubmitButton"][aria-disabled="true"],
+.st-key-hero_chat_input [data-testid="stChatInput"]:has(textarea:placeholder-shown) [data-testid="stChatInputSubmitButton"],
+.st-key-bottom_chat_input [data-testid="stChatInput"]:has(textarea:placeholder-shown) [data-testid="stChatInputSubmitButton"] {{
+    background: #475569 !important;
+    color: #CBD5E1 !important;
+    border: 1px solid #64748B !important;
+    cursor: not-allowed !important;
+    opacity: 0.85 !important;
 }}
 
 .st-key-hero_suggestions_box {{
