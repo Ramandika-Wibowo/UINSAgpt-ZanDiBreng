@@ -423,9 +423,11 @@ def _is_grounded_in_context(
         return False
     if _PRIVATE_OR_UNPUBLISHED_RE.search(question):
         return False
+    m_gol = re.search(r"\b(?:ukt|kelompok|golongan)\s+([2-8])\b", question, re.IGNORECASE)
     if (
-        re.search(r"\bukt\s+golongan\s+[2-8]\b", question, re.IGNORECASE)
+        m_gol
         and not re.search(r"\b(?:kedokteran|fk)\b", question, re.IGNORECASE)
+        and not re.search(rf"\b(?:ukt|kelompok|golongan)\s+{m_gol.group(1)}\b", ctx_lower)
     ):
         return False
 
@@ -1021,23 +1023,41 @@ def _answer_leadership_query(
             answer += hist_note.format(what="pejabat prodi saat ini (dan pejabat sebelumnya bila disebutkan)")
             return answer, [c]
 
-    # 4. Pimpinan Biro / Lembaga / SPI / UPT (PUSTIPD, P2B, Ma'had, IO, LPM, LP2M, SPI, Biro AAKK/AUPK)
+    # 4. Pimpinan atau definisi/tugas Biro / Lembaga / SPI / UPT (PUSTIPD, P2B, Ma'had, IO, LPM, LP2M/IP2M, SPI, Biro AAKK/AUPK)
+    q_unit = re.sub(r"\bip2m\b", "lp2m", question, flags=re.IGNORECASE)
+    q_unit_low = q_unit.lower()
+    is_unit_ask = bool(
+        re.search(r"\b(?:ketua|kepala|pimpinan|apa\s+itu|pengertian|fungsi|tugas|jelaskan)\b", q_unit_low)
+        or len(q_unit_low.split()) <= 3
+    )
+    has_unit_name = bool(
+        re.search(r"\b(?:pustipd|p2b|ma'?had|mahad|international\s+office|lpm|lp2m|lppm|aakk|aupk)\b", q_unit_low)
+        or (
+            re.search(r"\b(?:io|spi)\b", q_unit_low)
+            and not re.search(r"\b(?:sejarah|peradaban|prodi|jurusan|akreditasi|gelar|kaprodi|sekprodi|dosen|ukt|ipi|uang\s+pangkal)\b", q_unit_low)
+        )
+    )
     if (
         not _PRIVATE_OR_UNPUBLISHED_RE.search(question)
-        and not re.search(r"\b(?:hp|wa|whatsapp|telepon|telp|gaji|rumah|pribadi|password|reset)\b", q)
-        and re.search(r"\b(?:ketua|kepala|pimpinan)\b", q)
-        and re.search(r"\b(?:pustipd|p2b|ma'?had|mahad|io|international\s+office|lpm|lp2m|lppm|spi|aakk|aupk)\b", q)
+        and not re.search(r"\b(?:hp|wa|whatsapp|telepon|telp|gaji|rumah|pribadi|password|reset|wi-?fi|sso|biaya|tarif|sewa|toefl|epit|toafl|alat|tes|kursus|kkn)\b", q_unit_low)
+        and is_unit_ask
+        and has_unit_name
     ):
         unit_toks = {
-            t for t in tokenize_for_bm25(question)
-            if t not in {"ketua", "kepala", "pimpinan", "siapa", "uinsa", "surabaya", "pusat", "unit", "lembaga", "biro"}
+            t for t in tokenize_for_bm25(q_unit)
+            if t not in {"ketua", "kepala", "pimpinan", "siapa", "apa", "itu", "pengertian", "fungsi", "tugas", "jelaskan", "uinsa", "surabaya", "pusat", "unit", "lembaga", "biro"}
         }
         for c in chunks:
             if "Topik: UPT_Pusat" not in c["text"] and "Topik: Biro_Lembaga" not in c["text"]:
                 continue
             for b in _bullets(c["text"]):
                 if "dipimpin oleh" in b.lower() and unit_toks and (unit_toks & set(tokenize_for_bm25(b.split(":", 1)[0]))):
-                    return f"Pimpinan unit resmi di UINSA Surabaya (periode 2026–2030):\n\n- **{b}**", [c]
+                    heading = (
+                        "Pimpinan unit resmi di UINSA Surabaya (periode 2026–2030):"
+                        if re.search(r"\b(?:ketua|kepala|pimpinan)\b", q_unit_low)
+                        else "Informasi unit/lembaga resmi di UINSA Surabaya:"
+                    )
+                    return f"{heading}\n\n- **{b}**", [c]
 
     return None
 
@@ -1246,6 +1266,142 @@ def _answer_prodi_overview_query(
             used.append(m_acc[2])
 
     return f"Informasi resmi **{title_prodi}** di UINSA Surabaya:\n\n" + "\n".join(parts), used
+
+
+def _answer_ukt_query(
+    question: str,
+    chunks: list[dict[str, Any]],
+) -> tuple[str, list[dict[str, Any]]] | None:
+    """Jawaban presisi rincian UKT per fakultas/prodi & struktur Kelompok 1-7 UINSA dari Doc 17."""
+    q_low = question.lower().strip()
+    is_tarisa_pay = bool(re.search(r"\b(?:tarisa|cara\s+bayar|pembayaran\s+ukt|virtual\s+account)\b", q_low))
+    is_ipi_ask = bool(
+        re.search(r"\b(?:uang\s+pangkal|uang\s+gedung|ipi)\b", q_low)
+        or (re.search(r"\bspi\b", q_low) and re.search(r"\b(?:ukt|biaya|bayar|uang|tarisa|kuliah|ipi)\b", q_low))
+    )
+    if (is_tarisa_pay or is_ipi_ask) and not _EXTERNAL_CAMPUS_RE.search(q_low) and not re.search(
+        r"\b(?:banding|penurunan|keringanan|cuti|beasiswa|kip|daftar\s+ulang|registrasi|berkas|formulir)\b", q_low
+    ):
+        tarisa_chunks = [c for c in chunks if "Topik: UKT_Tarisa" in c["text"]]
+        parts: list[str] = []
+        used_t: list[dict[str, Any]] = []
+        for c in tarisa_chunks:
+            for ln in c["text"].splitlines():
+                s = ln.strip().lstrip("- ").strip()
+                sl = s.lower()
+                if is_tarisa_pay and (sl.startswith("alur pembayaran ukt via tarisa:") or sl.startswith("bank mitra resmi:")):
+                    parts.append(f"- {s}")
+                    if c not in used_t:
+                        used_t.append(c)
+                if is_ipi_ask and sl.startswith("bebas uang pangkal / ipi / spi:"):
+                    parts.append(f"- {s}")
+                    if c not in used_t:
+                        used_t.append(c)
+        if parts:
+            return "Informasi resmi **Pembayaran UKT (Tarisa) & Kebijakan Bebas IPI/SPI** di UINSA Surabaya:\n\n" + "\n".join(parts), used_t
+
+    if not re.search(r"\b(?:ukt|uang\s+kuliah\s+tunggal|biaya\s+kuliah)\b", q_low):
+        return None
+    if _EXTERNAL_CAMPUS_RE.search(q_low) or re.search(
+        r"\b(?:cara\s+bayar|pembayaran|tarisa|virtual\s+account|bank|banding|penurunan|"
+        r"keringanan|cuti|beasiswa|kip|denda|rekening|uang\s+pangkal|ipi|spi|formulir|pendaftaran|"
+        r"daftar\s+ulang|registrasi|berkas|alur|syarat|pmb|seleksi|jadwal|borang|verifikasi|"
+        r"s2|s3|magister|doktor|pascasarjana|spp)\b",
+        q_low,
+    ):
+        return None
+
+    ukt_chunks = [c for c in chunks if "Topik: UKT_Fakultas" in c["text"]]
+    if not ukt_chunks:
+        return None
+    c_struct = next((c for c in ukt_chunks if "Struktur Umum Kelompok UKT" in c["text"]), None)
+    fac_entries: list[tuple[str, dict[str, Any]]] = []
+    seen_fac: set[str] = set()
+    for c in ukt_chunks:
+        if c is c_struct:
+            continue
+        for ln in c["text"].splitlines():
+            s = ln.strip()
+            if s.startswith("- Fakultas "):
+                b = s.lstrip("- ").strip()
+                if b not in seen_fac:
+                    seen_fac.add(b)
+                    fac_entries.append((b, c))
+    if not fac_entries:
+        return None
+
+    q_exp = normalize_uinsa_terms(question, mode="expand").lower()
+
+    # 1. Cocokkan fakultas eksplisit (FST, FEBI, FSH, FTK, FUF, FDK, FPK, FISIP, FAHUM, FK)
+    fac_patterns = [
+        ("Fakultas Sains dan Teknologi", r"\b(?:fst|saintek|sains\s+dan\s+teknologi)\b"),
+        ("Fakultas Ushuluddin dan Filsafat", r"\b(?:fuf|ushuluddin)\b"),
+        ("Fakultas Tarbiyah dan Keguruan", r"\b(?:ftk|ftik|tarbiyah)\b"),
+        ("Fakultas Syariah dan Hukum", r"\b(?:fsh|syariah\s+dan\s+hukum)\b"),
+        ("Fakultas Ekonomi dan Bisnis Islam", r"\b(?:febi|ekonomi\s+dan\s+bisnis\s+islam)\b"),
+        ("Fakultas Dakwah dan Komunikasi", r"\b(?:fdk|dakwah\s+dan\s+komunikasi)\b"),
+        ("Fakultas Psikologi dan Kesehatan", r"\b(?:fpk|psikologi\s+dan\s+kesehatan)\b"),
+        ("Fakultas Ilmu Sosial dan Ilmu Politik", r"\b(?:fisip|ilmu\s+sosial\s+dan\s+ilmu\s+politik)\b"),
+        ("Fakultas Adab dan Humaniora", r"\b(?:fahum|fah|adab\s+dan\s+humaniora)\b"),
+        ("Fakultas Kedokteran", r"\b(?:fk|kedokteran)\b"),
+    ]
+    matched_entry: tuple[str, dict[str, Any]] | None = None
+    for fac_prefix, pat in fac_patterns:
+        if re.search(pat, q_exp, re.IGNORECASE):
+            matched_entry = next(((b, c) for b, c in fac_entries if b.startswith(fac_prefix)), None)
+            if matched_entry:
+                break
+
+    # 2. Jika belum cocok fakultas, cek nama prodi spesifik di dalam daftar prodi tiap bullet fakultas
+    q_rem = set(tokenize_for_bm25(question)) - {
+        "ukt", "uang", "kuliah", "tunggal", "biaya", "nominal", "tarif", "berapa", "rupiah",
+        "golongan", "kelompok", "per", "semester", "fakultas", "prodi", "program", "studi",
+        "jurusan", "uinsa", "surabaya", "s1", "daftar", "semua", "seluruh", "rincian", "kisaran",
+        "kisarannya", "sekarang", "terbaru", "mahasiswa", "baru", "camaba", "reguler", "mandiri",
+        "snbp", "snbt", "span", "um", "ptkin", "jalur", "apa", "bagaimana", "info", "informasi",
+        "ketentuan", "aturan", "sistem", "pasti", "rata", "bayar", "tahun", "terendah", "tertinggi",
+        "umum", "apakah", "ada", "saja", "1", "2", "3", "4", "5", "6", "7", "2024", "2025", "2026", "2027",
+    }
+    if "sistem" in q_low and "informasi" in q_low:
+        q_rem.update({"sistem", "informasi"})
+
+    if matched_entry is None and q_rem:
+        best: tuple[int, str, dict[str, Any]] | None = None
+        for b, c in fac_entries:
+            hdr_part = b.split(":", 1)[0]
+            htoks = set(tokenize_for_bm25(hdr_part))
+            if q_rem <= htoks:
+                sc = len(q_rem)
+                if best is None or sc > best[0]:
+                    best = (sc, b, c)
+        if best:
+            matched_entry = (best[1], best[2])
+        elif not re.search(r"\b(?:terendah|tertinggi|umum|seluruh|semua|daftar|per\s+fakultas)\b", q_low):
+            # Menyebut nama prodi/fakultas fiktif (mis. 'ukt teknik mesin uinsa') -> tolak aman
+            return NO_INFO_RESPONSE, []
+
+    if matched_entry:
+        matched_bullet, matched_chunk = matched_entry
+        note = (
+            "\n\n_Catatan: Tidak ada Uang Pangkal / IPI / SPI di UINSA. Nominal final per mahasiswa ditetapkan "
+            "berdasarkan verifikasi berkas ekonomi di `pmb.uinsa.ac.id` (menu Riwayat Keuangan) dan dibayar lewat `tarisa.uinsa.ac.id`._"
+        )
+        return f"Rincian kisaran **UKT per semester** di UINSA Surabaya:\n\n- **{matched_bullet}**{note}", [matched_chunk]
+
+    # 3. Kueri umum struktur UKT Kelompok 1-7 / seluruh fakultas
+    if re.search(r"\b(?:per\s+fakultas|semua\s+fakultas|seluruh\s+fakultas|daftar\s+ukt)\b", q_low):
+        bullets = "\n".join(f"- {b}" for b, _ in fac_entries)
+        used_fac: list[dict[str, Any]] = []
+        for _, c in fac_entries:
+            if c not in used_fac:
+                used_fac.append(c)
+        return f"Rincian kisaran **UKT per Fakultas** di UINSA Surabaya (bebas Uang Pangkal/IPI/SPI):\n\n{bullets}", used_fac
+    if c_struct:
+        s_bullets = [ln.lstrip("- ").strip() for ln in c_struct["text"].splitlines() if ln.strip().startswith("- ")]
+        bullets = "\n".join(f"- {b}" for b in s_bullets)
+        return f"Struktur umum **Kelompok UKT (Golongan 1–7)** UINSA Surabaya:\n\n{bullets}", [c_struct]
+
+    return None
 
 
 class UinsaGPTEngine:
@@ -1654,6 +1810,13 @@ class UinsaGPTEngine:
                     rrf_score *= 1.80
                 elif "persyaratan" in first_line:
                     rrf_score *= 0.55
+            if re.search(r"\b(?:tarisa|cara\s+bayar|virtual\s+account|banding|keringanan|bank\s+mitra|ipi|spi|uang\s+pangkal)\b", cleaned_query, re.IGNORECASE):
+                if "Topik: UKT_Tarisa" in ch_txt:
+                    rrf_score *= 1.95
+                    if "tarisa" in cleaned_query.lower() and "layanan aplikasi tarisa" in ch_txt.splitlines()[0].lower():
+                        rrf_score *= 1.35
+                elif "Topik: UKT_Fakultas" in ch_txt:
+                    rrf_score *= 0.45
             if is_it_reset_query and "Topik: Layanan_IT_PUSTIPD" in ch_txt:
                 rrf_score *= 2.10
             if is_unit_head_query:
@@ -1905,6 +2068,14 @@ class UinsaGPTEngine:
             return {
                 "answer": prodi_info[0],
                 "sources": [{**c, "rrf_score": 0.0} for c in prodi_info[1]],
+                "is_mock_mode": self.is_mock_mode,
+                "retriever_mode": self.retriever_mode,
+            }
+        ukt_info = _answer_ukt_query(retrieval_query, self.chunks)
+        if ukt_info is not None:
+            return {
+                "answer": ukt_info[0],
+                "sources": [{**c, "rrf_score": 0.0} for c in ukt_info[1]],
                 "is_mock_mode": self.is_mock_mode,
                 "retriever_mode": self.retriever_mode,
             }

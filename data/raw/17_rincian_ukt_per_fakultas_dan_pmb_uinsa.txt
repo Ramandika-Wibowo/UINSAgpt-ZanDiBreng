@@ -1,0 +1,39 @@
+RINCIAN UKT PER FAKULTAS (KELOMPOK 1-7) DAN ALUR REGISTRASI PMB UINSA SURABAYA
+
+1. Struktur Umum Kelompok UKT (Golongan 1-7) dan Kebijakan Bebas Uang Pangkal UINSA Surabaya
+(Unit: Universitas; Topik: UKT_Fakultas)
+Berdasarkan Keputusan Menteri Agama (KMA) tentang UKT PTKIN dan Keputusan Rektor UIN Sunan Ampel (UINSA) Surabaya, sistem Uang Kuliah Tunggal (UKT) untuk seluruh program studi S1 non-kedokteran dibagi menjadi 7 kelompok (Kelompok/Golongan 1 hingga 7) sesuai kemampuan ekonomi orang tua/wali mahasiswa:
+- Kelompok 1 (Ekonomi sangat terbatas, kuota minimal 5% mahasiswa baru): Rp400.000 per semester (seragam lintas fakultas non-kedokteran).
+- Kelompok 2 (Menengah bawah): kisaran Rp1.000.000 hingga Rp1.900.000 per semester.
+- Kelompok 3 (Menengah): kisaran Rp2.000.000 hingga Rp3.700.000 per semester.
+- Kelompok 4 (Menengah standar): kisaran Rp3.000.000 hingga Rp5.600.000 per semester.
+- Kelompok 5 (Menengah atas): kisaran Rp4.000.000 hingga Rp7.400.000 per semester.
+- Kelompok 6 (Atas): kisaran Rp5.500.000 hingga Rp9.300.000 per semester.
+- Kelompok 7 (Tertinggi reguler non-kedokteran): kisaran Rp6.500.000 hingga Rp10.800.000 per semester.
+- Kebijakan Bebas IPI/SPI: Seluruh jalur masuk UINSA Surabaya (SNBP, SNBT, SPAN-PTKIN, UM-PTKIN, maupun Jalur Mandiri) tidak mengenakan Uang Pangkal / IPI / SPI / uang gedung. Nominal final masing-masing mahasiswa ditetapkan setelah verifikasi berkas ekonomi di https://pmb.uinsa.ac.id (menu Riwayat Keuangan) dan dibayar lewat Virtual Account di https://tarisa.uinsa.ac.id.
+
+2. Rincian Kisaran Nominal UKT Fakultas Saintek, Ushuluddin, Tarbiyah, Syariah, dan Ekonomi (FST, FUF, FTK, FSH, FEBI)
+(Unit: Universitas; Topik: UKT_Fakultas)
+Berikut rincian kisaran nominal UKT per semester (Kelompok 1 sampai Kelompok 7, sumber acuan KMA UKT PTKIN & uinsa.ac.id) pada lima fakultas berikut di UINSA Surabaya:
+- Fakultas Sains dan Teknologi (FST / Saintek - S1 Sistem Informasi, Teknik Lingkungan, Teknik Sipil, Arsitektur, Biologi, Matematika, Ilmu Kelautan): Kelompok 1 Rp400.000; Kelompok 2 kisaran Rp1.800.000-Rp1.900.000; Kelompok 3 kisaran Rp3.600.000; Kelompok 4 kisaran Rp5.400.000; Kelompok 5 kisaran Rp7.200.000; Kelompok 6 kisaran Rp9.000.000; Kelompok 7 kisaran Rp9.000.000-Rp10.500.000 per semester (bebas uang pangkal/IPI/SPI; nominal prodi spesifik seperti Sistem Informasi, Arsitektur, dan Teknik Lingkungan menyesuaikan kebutuhan praktikum/laboratorium).
+- Fakultas Ushuluddin dan Filsafat (FUF - IAT, Ilmu Hadis, AFI, SAA, Tasawuf dan Psikoterapi, PPI): Kelompok 1 Rp400.000 hingga Kelompok 7 kisaran Rp5.500.000-Rp6.500.000 per semester (rumpun ilmu keagamaan & humaniora).
+- Fakultas Tarbiyah dan Keguruan (FTK / FTIK - PAI, PBA, PBI, MPI, PGMI, PIAUD, Pendidikan Matematika, Pendidikan IPA): Kelompok 1 Rp400.000 hingga Kelompok 7 kisaran Rp6.000.000-Rp7.500.000 per semester (rumpun keguruan & pendidikan).
+- Fakultas Syariah dan Hukum (FSH - HKI, HES/Muamalah, HPI, HTN/Siyasah, Perbandingan Mazhab, Ilmu Falak, Ilmu Hukum): Kelompok 1 Rp400.000 hingga Kelompok 7 kisaran Rp6.500.000-Rp8.000.000 per semester (rumpun hukum Islam & hukum umum).
+- Fakultas Ekonomi dan Bisnis Islam (FEBI - Ekonomi Syariah, Ilmu Ekonomi, Manajemen, Akuntansi, Mazawa): Kelompok 1 Rp400.000 hingga Kelompok 7 kisaran Rp6.600.000-Rp8.100.000 per semester (rumpun ekonomi & bisnis).
+
+3. Rincian Kisaran Nominal UKT Fakultas Dakwah, Psikologi, Sosial Politik, Adab, dan Kedokteran (FDK, FPK, FISIP, FAHUM, FK)
+(Unit: Universitas; Topik: UKT_Fakultas)
+Berikut rincian kisaran nominal UKT per semester (Kelompok 1 sampai Kelompok 7, sumber acuan KMA UKT PTKIN & uinsa.ac.id) pada lima fakultas lainnya di UINSA Surabaya:
+- Fakultas Dakwah dan Komunikasi (FDK - KPI, BKI, Manajemen Dakwah, PMI, Ilmu Komunikasi): Kelompok 1 Rp400.000 hingga Kelompok 7 kisaran Rp6.000.000-Rp7.000.000 per semester (rumpun dakwah & komunikasi).
+- Fakultas Psikologi dan Kesehatan (FPK - S1 Psikologi dan S1 Gizi): Kelompok 1 Rp400.000 hingga Kelompok 7 kisaran Rp8.100.000 untuk S1 Psikologi dan hingga Rp10.500.000 untuk S1 Gizi per semester.
+- Fakultas Ilmu Sosial dan Ilmu Politik (FISIP - Sosiologi, Ilmu Politik, Hubungan Internasional): Kelompok 1 Rp400.000 hingga Kelompok 7 kisaran Rp6.600.000-Rp7.500.000 per semester (rumpun sosial politik).
+- Fakultas Adab dan Humaniora (FAHUM / FAH - BSA, SPI, Sastra Inggris, Sastra Indonesia): Kelompok 1 Rp400.000 hingga Kelompok 7 kisaran Rp6.500.000-Rp7.400.000 per semester (rumpun bahasa, sastra, & sejarah).
+- Fakultas Kedokteran (FK - S1 Kedokteran & Profesi Dokter): Tarif UKT flat sebesar Rp37.700.000 per semester tanpa Uang Pangkal / IPI / SPI (pada skema pengelompokan sebelumnya berkisar UKT 2 sekitar Rp13,1 juta hingga UKT 7 Rp37,7 juta per semester).
+
+4. Alur Registrasi Ulang PMB, Pengisian Borang UKT, dan Persyaratan Daftar Ulang UINSA
+(Unit: Universitas; Topik: PMB)
+Calon mahasiswa baru yang dinyatakan lulus seleksi masuk UINSA Surabaya melalui jalur nasional (SNBP, SNBT, SPAN-PTKIN, UM-PTKIN) maupun Jalur Mandiri (Mandiri Prestasi, Mandiri Reguler CBT dengan biaya formulir kisaran Rp300.000 via Bank BTN, Mandiri Tahap 2, serta Mandiri Kedokteran) wajib menyelesaikan registrasi ulang resmi pada portal https://pmb.uinsa.ac.id dengan tahapan berikut:
+- Login akun pendaftar di https://pmb.uinsa.ac.id menggunakan Nomor Pendaftaran/User-ID dan PIN tanggal lahir untuk melengkapi biodata diri dan orang tua/wali.
+- Unggah berkas verifikasi ekonomi untuk penentuan golongan UKT: ijazah/SKL, KK, KTP orang tua, slip gaji atau surat keterangan penghasilan orang tua/wali, bukti pembayaran rekening listrik, PBB, foto kondisi rumah, surat pernyataan kesanggupan UKT, serta surat pernyataan baca tulis Al-Qur'an (untuk jalur mandiri sesuai pedoman PMB).
+- Khusus pendaftar prodi tertentu (seperti Arsitektur, Biologi, dan Fakultas Kedokteran) wajib memenuhi syarat kesehatan jasmani/tidak buta warna (dan medical check-up untuk FK).
+- Cek hasil penetapan kelompok dan nominal UKT pada menu Riwayat Keuangan di https://pmb.uinsa.ac.id, lalu buat kode bayar / Virtual Account (VA) di https://tarisa.uinsa.ac.id (menu UKT/SPP CAMABA) dan lakukan pembayaran via bank mitra resmi (BTN, Bank Jatim Syariah/BJS, atau BSI) sebelum batas akhir registrasi ulang untuk memperoleh NIM resmi.

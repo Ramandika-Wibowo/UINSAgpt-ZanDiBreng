@@ -144,7 +144,7 @@ def main() -> None:
                     icon=":material/verified:",
                     color="green",
                 )
-                st.caption("Basis data resmi UINSA, Kemenag, & SNPMB · 16 dokumen.")
+                st.caption("Basis data resmi UINSA, Kemenag, & SNPMB · 17 dokumen.")
 
         retriever_labels = {
             "hybrid_rrf": "Hybrid FAISS + BM25 RRF",

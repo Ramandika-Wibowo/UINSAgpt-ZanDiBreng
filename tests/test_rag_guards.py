@@ -12,6 +12,7 @@ from src.rag_engine import (
     _answer_accreditation_query,
     _answer_leadership_query,
     _answer_prodi_overview_query,
+    _answer_ukt_query,
     _clean_generated_answer,
     _enrich_followup_query,
     _focus_context_for_query,
@@ -274,6 +275,57 @@ def run_all_tests() -> None:
     # _format_complete_structured_list tidak boleh mencetak daftar semua prodi FST untuk kueri 1 prodi spesifik
     assert _format_complete_structured_list("apa itu prodi teknik lingkungan uinsa", [prodi_chunks[0]]) is None
     assert _format_complete_structured_list("prodi fst", [prodi_chunks[0]]) is not None
+
+    # 14. Definisi unit/lembaga (LP2M/typo IP2M, PUSTIPD) & rincian UKT per fakultas/prodi (Doc 17)
+    unit_chunks = [
+        {"text": "3. Lembaga Universitas dan Satuan Pengawas Internal (LPM, LP2M, dan SPI)\n(Unit: Universitas; Topik: Biro_Lembaga)\n"
+                 "- Lembaga Penelitian dan Pengabdian kepada Masyarakat (LP2M / LPPM): Dipimpin oleh Ketua LP2M Prof. Dr. Kusaeri, M.Pd., bertugas mengelola riset dosen-mahasiswa, publikasi ilmiah, Kuliah Kerja Nyata (KKN), serta pemberdayaan masyarakat berbasis riset.\n"
+                 "- Satuan Pengawas Internal (SPI): Dipimpin oleh Kepala SPI Ahmad Yusuf, M.Kom., bertugas menyelenggarakan pengawasan intern."},
+        {"text": "4. Unit Pelaksana Teknis (UPT) dan Pusat Layanan Strategis\n(Unit: Universitas; Topik: UPT_Pusat)\n"
+                 "- Pusat Sistem Teknologi Informasi dan Pangkalan Data (PUSTIPD): Dipimpin oleh Kepala PUSTIPD Dr. Achmad Teguh Wibowo, M.T., mengelola infrastruktur IT, jaringan kampus, keamanan siber, dan sistem informasi terintegrasi UINSA."},
+    ]
+    ans_ip2m, _ = _answer_leadership_query("APA ITU IP2M", unit_chunks)
+    assert "Prof. Dr. Kusaeri" in ans_ip2m and "riset" in ans_ip2m and "KKN" in ans_ip2m and "Ahmad Yusuf" not in ans_ip2m, ans_ip2m
+    ans_lp2m, _ = _answer_leadership_query("apa itu lp2m?", unit_chunks)
+    assert "Prof. Dr. Kusaeri" in ans_lp2m and "riset" in ans_lp2m and "Ahmad Yusuf" not in ans_lp2m, ans_lp2m
+    ans_pus, _ = _answer_leadership_query("apa itu pustipd uinsa", unit_chunks)
+    assert "Achmad Teguh Wibowo" in ans_pus and "infrastruktur IT" in ans_pus and "Lupa Password" not in ans_pus, ans_pus
+    # Kueri layanan/password PUSTIPD wajib dikembalikan ke pipeline Doc 14 (None)
+    assert _answer_leadership_query("lupa password email pustipd uinsa", unit_chunks) is None
+
+    ukt_chunks = [
+        {"text": "1. Struktur Umum Kelompok UKT (Golongan 1-7) dan Kebijakan Bebas Uang Pangkal UINSA Surabaya\n(Unit: Universitas; Topik: UKT_Fakultas)\n"
+                 "- Kelompok 1: Rp400.000 per semester.\n"
+                 "- Kelompok 7: kisaran Rp6.500.000 hingga Rp10.800.000 per semester."},
+        {"text": "2. Rincian Kisaran Nominal UKT Fakultas Saintek..FEBI\n(Unit: Universitas; Topik: UKT_Fakultas)\n"
+                 "- Fakultas Sains dan Teknologi (FST / Saintek - S1 Sistem Informasi, Teknik Lingkungan, Teknik Sipil, Arsitektur, Biologi, Matematika, Ilmu Kelautan): Kelompok 1 Rp400.000; Kelompok 2 kisaran Rp1.800.000-Rp1.900.000; Kelompok 4 kisaran Rp5.400.000; Kelompok 7 kisaran Rp9.000.000-Rp10.500.000 per semester."},
+        {"text": "3. Rincian Kisaran Nominal UKT Fakultas Dakwah..FK\n(Unit: Universitas; Topik: UKT_Fakultas)\n"
+                 "- Fakultas Psikologi dan Kesehatan (FPK - S1 Psikologi dan S1 Gizi): Kelompok 1 Rp400.000 hingga Kelompok 7 kisaran Rp8.100.000 untuk S1 Psikologi dan hingga Rp10.500.000 untuk S1 Gizi per semester.\n"
+                 "- Fakultas Kedokteran (FK - S1 Kedokteran & Profesi Dokter): Tarif UKT flat sebesar Rp37.700.000 per semester tanpa Uang Pangkal / IPI / SPI."},
+    ]
+    for q_fst in ("nominal UKT Fakultas Sains dan teknologi", "UKT Fakultas Sains dan teknologi", "biaya ukt fst", "ukt sistem informasi uinsa"):
+        ans_u, _ = _answer_ukt_query(q_fst, ukt_chunks)
+        assert "Rp400.000" in ans_u and "Rp9.000.000-Rp10.500.000" in ans_u and "IPI / SPI" in ans_u, f"{q_fst} -> {ans_u}"
+    ans_psi, _ = _answer_ukt_query("ukt psikologi uinsa", ukt_chunks)
+    assert "Rp8.100.000" in ans_psi, ans_psi
+    ans_fk, _ = _answer_ukt_query("ukt kedokteran uinsa", ukt_chunks)
+    assert "Rp37.700.000" in ans_fk, ans_fk
+    ans_all, used_all = _answer_ukt_query("daftar ukt per fakultas uinsa", ukt_chunks)
+    assert "Fakultas Sains dan Teknologi" in ans_all and "Fakultas Kedokteran" in ans_all and len(used_all) == 2, ans_all
+    ans_gen, _ = _answer_ukt_query("berapa biaya ukt mahasiswa baru uinsa sekarang", ukt_chunks)
+    assert "Kelompok 1" in ans_gen and "Kelompok 7" in ans_gen, ans_gen
+    assert _answer_ukt_query("ukt teknik mesin uinsa", ukt_chunks)[0] == NO_INFO_RESPONSE
+    ukt_chunks.append(
+        {"text": "3. Sistem UKT dan Tarisa\n(Unit: Universitas; Topik: UKT_Tarisa)\n"
+                 "- Bebas Uang Pangkal / IPI / SPI: TIDAK ADA uang pangkal, IPI, SPI, ataupun uang gedung di UINSA.\n"
+                 "- Bank Mitra Resmi: Pembayaran memakai Virtual Account melalui Bank BTN, BJS, dan BSI.\n"
+                 "- Alur Pembayaran UKT via Tarisa: Login dengan NIM di tarisa.uinsa.ac.id lalu Buat Tagihan."}
+    )
+    ans_tar, _ = _answer_ukt_query("Bagaimana cara bayar UKT lewat Tarisa dan apakah ada IPI/SPI?", ukt_chunks)
+    assert "TIDAK ADA" in ans_tar and "tarisa.uinsa.ac.id" in ans_tar and "BTN" in ans_tar, ans_tar
+    assert _answer_ukt_query("bagaimana alur daftar ulang pmb dan berkas ukt uinsa?", ukt_chunks) is None
+    assert _answer_ukt_query("biaya kuliah s2 sains data uinsa", ukt_chunks) is None
+
 
 
 
