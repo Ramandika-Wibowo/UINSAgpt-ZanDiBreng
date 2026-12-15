@@ -56,19 +56,21 @@ def _get_engine_cache_sig() -> str:
         if p.is_file():
             st_stat = p.stat()
             parts.append(f"{rel}:{st_stat.st_mtime_ns}:{st_stat.st_size}")
-    for skey in ("UINSAGPT_MODEL_REPO", "UINSAGPT_MODEL_URL"):
+    for skey in ("UINSAGPT_MODEL_REPO", "UINSAGPT_MODEL_URL", "UINSAGPT_LOW_MEM", "UINSAGPT_SKIP_FAISS"):
         sval = _get_secret(skey)
         if sval:
             parts.append(f"{skey}:{sval}")
     return "|".join(parts)
 
 
-@st.cache_resource(max_entries=2, show_spinner="Memuat UinsaGPT Engine & bobot IndoT5 V14...")
+@st.cache_resource(max_entries=1, show_spinner="Memuat UinsaGPT Engine & bobot IndoT5 V14...")
 def load_uinsagpt_engine(
     force_mock: bool = False,
     cache_sig: str = "",
     model_repo_id: str | None = None,
     model_url: str | None = None,
+    low_mem: bool | None = None,
+    skip_faiss: bool | None = None,
 ) -> UinsaGPTEngine:
     """Memuat model IndoT5 dan indeks FAISS/BM25 sekali saja menggunakan cache_resource."""
     _ = cache_sig
@@ -76,6 +78,8 @@ def load_uinsagpt_engine(
         force_mock=force_mock,
         model_repo_id=model_repo_id,
         model_url=model_url,
+        low_mem=low_mem,
+        skip_faiss=skip_faiss,
     )
 
 
@@ -152,11 +156,15 @@ def main() -> None:
         )
         force_mock = (mode_choice == "Mock ekstraktif")
 
+        low_mem_sec = _get_secret("UINSAGPT_LOW_MEM")
+        skip_faiss_sec = _get_secret("UINSAGPT_SKIP_FAISS")
         engine = load_uinsagpt_engine(
             force_mock=force_mock,
             cache_sig=_get_engine_cache_sig(),
             model_repo_id=_get_secret("UINSAGPT_MODEL_REPO"),
             model_url=_get_secret("UINSAGPT_MODEL_URL"),
+            low_mem=(low_mem_sec.lower() in ("1", "true")) if low_mem_sec is not None else None,
+            skip_faiss=(skip_faiss_sec.lower() in ("1", "true")) if skip_faiss_sec is not None else None,
         )
         status = engine.get_status()
 

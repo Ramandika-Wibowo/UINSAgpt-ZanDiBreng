@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import logging
 import os
@@ -76,12 +77,26 @@ def _extract_model_zip(zip_path: Path, target_dir: Path) -> Path:
     return target_dir
 
 
+def _is_cloud_mount() -> bool:
+    return str(PROJECT_ROOT).startswith("/mount/src")
+
+
+def _cloud_cache_dir() -> Path:
+    """Direktori cache berbasis disk (hindari /mount/src & hindari /tmp tmpfs berbasis RAM di container Linux)."""
+    home_cache = Path.home() / ".cache" / "uinsagpt_model_v14"
+    if _is_writable_dir(home_cache):
+        return home_cache
+    return Path(tempfile.gettempdir()) / "uinsagpt_model_v14"
+
+
 def _download_model_zip(url: str, preferred_dir: Path) -> Path:
     """Mengunduh dan mengekstrak bobot model ZIP dari URL HTTPS (mis. GitHub Release) ke direktori tulis-aman."""
     if not url.startswith("https://"):
         raise ValueError("URL unduhan model wajib menggunakan protokol HTTPS.")
-    # Hindari menulis ke mount read-only seperti /mount/src di Streamlit Community Cloud
-    cache_dir = preferred_dir if _is_writable_dir(preferred_dir) else Path(tempfile.gettempdir()) / "uinsagpt_model_v14"
+    # Di Streamlit Cloud (/mount/src), selalu simpan di ~/.cache agar tidak memicu file-watcher atau memakan RAM tmpfs
+    cache_dir = _cloud_cache_dir() if _is_cloud_mount() else (
+        preferred_dir if _is_writable_dir(preferred_dir) else _cloud_cache_dir()
+    )
     if _has_finetuned_model(cache_dir):
         return cache_dir
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -1504,10 +1519,22 @@ class UinsaGPTEngine:
         chunk_overlap: int = 50,
         model_repo_id: str | None = None,
         model_url: str | None = None,
+        low_mem: bool | None = None,
+        skip_faiss: bool | None = None,
     ) -> None:
         self.model_dir = Path(model_dir)
         self.model_repo_id = (model_repo_id or os.environ.get("UINSAGPT_MODEL_REPO") or "").strip() or None
         self.model_url = (model_url or os.environ.get("UINSAGPT_MODEL_URL") or "").strip() or None
+        if low_mem is None:
+            env_lm = os.environ.get("UINSAGPT_LOW_MEM", "").strip().lower()
+            # Aktif otomatis di Streamlit Community Cloud (/mount/src, batas RAM 2,7 GB) agar total RAM ~1,48 GB bukan ~2,83 GB
+            self.low_mem = (env_lm in ("1", "true")) if env_lm else _is_cloud_mount()
+        else:
+            self.low_mem = bool(low_mem)
+        if skip_faiss is None:
+            self.skip_faiss = os.environ.get("UINSAGPT_SKIP_FAISS", "").strip().lower() in ("1", "true")
+        else:
+            self.skip_faiss = bool(skip_faiss)
         self.vectorstore_dir = Path(vectorstore_dir)
         self.raw_dir = Path(raw_dir)
         self.embedding_model_name = embedding_model_name
@@ -1535,12 +1562,12 @@ class UinsaGPTEngine:
         self._load_retriever()
 
     def _resolve_model_source(self) -> tuple[str | None, str]:
-        """Menentukan sumber bobot model: lokal -> cache /tmp -> HF Hub Repo -> unduh ZIP GitHub Release."""
+        """Menentukan sumber bobot model: lokal -> cache disk (~/.cache) -> HF Hub Repo -> unduh ZIP GitHub Release."""
         if _has_finetuned_model(self.model_dir):
             return str(self.model_dir), ""
-        tmp_cache = Path(tempfile.gettempdir()) / "uinsagpt_model_v14"
-        if _has_finetuned_model(tmp_cache):
-            return str(tmp_cache), ""
+        for cand in (Path.home() / ".cache" / "uinsagpt_model_v14", Path(tempfile.gettempdir()) / "uinsagpt_model_v14"):
+            if _has_finetuned_model(cand):
+                return str(cand), ""
 
         is_offline = (
             os.environ.get("HF_HUB_OFFLINE", "").lower() in ("1", "true")
@@ -1595,12 +1622,7 @@ class UinsaGPTEngine:
                 for tid in (self.tokenizer.convert_tokens_to_ids(f"<extra_id_{i}>") for i in range(100))
                 if tid is not None and tid != self.tokenizer.unk_token_id
             ]
-            # Secara default muat FP32 pada CPU (3x lebih cepat daripada emulasi BF16 di CPU x86 biasa);
-            # aktifkan UINSAGPT_LOW_MEM=1 di Secrets/env untuk mode hemat RAM BF16 (~475 MB).
-            use_low_mem = (
-                not torch.cuda.is_available()
-                and os.environ.get("UINSAGPT_LOW_MEM", "").lower() in ("1", "true")
-            )
+            use_low_mem = (not torch.cuda.is_available()) and self.low_mem
             load_kwargs: dict[str, Any] = {
                 "low_cpu_mem_usage": True,
                 "dtype": torch.bfloat16 if use_low_mem else torch.float32,
@@ -1614,6 +1636,7 @@ class UinsaGPTEngine:
             self.device = "cuda" if torch.cuda.is_available() else "cpu"
             self.model.to(self.device)
             self.model.eval()
+            gc.collect()
             self.is_mock_mode = False
             prec = "BF16" if use_low_mem else "FP32"
             self.model_status_reason = f"Model Fine-Tuned IndoT5-base aktif ({self.device.upper()} · {prec})."
@@ -1648,12 +1671,35 @@ class UinsaGPTEngine:
                     "embedding_model", self.embedding_model_name
                 )
 
+            if self.skip_faiss:
+                self.faiss_index = None
+                self.embedder = None
+                self.retriever_mode = "bm25_chunks"
+                logger.info("UINSAGPT_SKIP_FAISS aktif; menggunakan BM25 atas chunks.json (%d chunk).", len(self.chunks))
+                return
+
             try:
                 import faiss
+                import torch
                 from sentence_transformers import SentenceTransformer
 
                 self.faiss_index = faiss.read_index(str(faiss_path))
-                self.embedder = SentenceTransformer(self.embedding_model_name)
+                if self.low_mem and not torch.cuda.is_available():
+                    try:
+                        self.embedder = SentenceTransformer(
+                            self.embedding_model_name,
+                            device="cpu",
+                            model_kwargs={"dtype": torch.bfloat16},
+                        )
+                    except TypeError:
+                        self.embedder = SentenceTransformer(
+                            self.embedding_model_name,
+                            device="cpu",
+                            model_kwargs={"torch_dtype": torch.bfloat16},
+                        )
+                else:
+                    self.embedder = SentenceTransformer(self.embedding_model_name)
+                gc.collect()
                 self.retriever_mode = "hybrid_rrf"
                 logger.info(
                     "Hybrid Retriever (FAISS + BM25 RRF) siap (%d chunk).",
@@ -2057,7 +2103,7 @@ class UinsaGPTEngine:
         inputs = {k: v.to(self.device) for k, v in inputs.items()}
 
         gen_kwargs: dict[str, Any] = {
-            "max_new_tokens": max_new_tokens,
+            "max_new_tokens": min(max_new_tokens, 192) if self.low_mem else max_new_tokens,
             "do_sample": False,
             "num_beams": 4,
             "length_penalty": 1.0,
