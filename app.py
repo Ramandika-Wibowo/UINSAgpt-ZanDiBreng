@@ -39,22 +39,44 @@ SUGGESTIONS: dict[str, str] = {
 }
 
 
+def _get_secret(key: str) -> str | None:
+    """Membaca konfigurasi opsional dari Streamlit Secrets tanpa gagal saat secrets.toml belum ada."""
+    try:
+        val = st.secrets.get(key)
+        return str(val).strip() if val else None
+    except Exception:
+        return None
+
+
 def _get_engine_cache_sig() -> str:
-    """Signature file indeks & model agar cache_resource otomatis segar saat vectorstore/model diperbarui."""
+    """Signature file indeks, model, & konfigurasi remote agar cache_resource otomatis segar saat diperbarui."""
     parts: list[str] = []
     for rel in ("vectorstore/index_meta.json", "models/uinsagpt_model/config.json"):
         p = PROJECT_ROOT / rel
         if p.is_file():
             st_stat = p.stat()
             parts.append(f"{rel}:{st_stat.st_mtime_ns}:{st_stat.st_size}")
+    for skey in ("UINSAGPT_MODEL_REPO", "UINSAGPT_MODEL_URL"):
+        sval = _get_secret(skey)
+        if sval:
+            parts.append(f"{skey}:{sval}")
     return "|".join(parts)
 
 
-@st.cache_resource(show_spinner="Memuat UinsaGPT Engine & indeks referensi...")
-def load_uinsagpt_engine(force_mock: bool = False, cache_sig: str = "") -> UinsaGPTEngine:
+@st.cache_resource(max_entries=2, show_spinner="Memuat UinsaGPT Engine & bobot IndoT5 V14...")
+def load_uinsagpt_engine(
+    force_mock: bool = False,
+    cache_sig: str = "",
+    model_repo_id: str | None = None,
+    model_url: str | None = None,
+) -> UinsaGPTEngine:
     """Memuat model IndoT5 dan indeks FAISS/BM25 sekali saja menggunakan cache_resource."""
     _ = cache_sig
-    return UinsaGPTEngine(force_mock=force_mock)
+    return UinsaGPTEngine(
+        force_mock=force_mock,
+        model_repo_id=model_repo_id,
+        model_url=model_url,
+    )
 
 
 def _init_session_state() -> None:
@@ -130,7 +152,12 @@ def main() -> None:
         )
         force_mock = (mode_choice == "Mock ekstraktif")
 
-        engine = load_uinsagpt_engine(force_mock=force_mock, cache_sig=_get_engine_cache_sig())
+        engine = load_uinsagpt_engine(
+            force_mock=force_mock,
+            cache_sig=_get_engine_cache_sig(),
+            model_repo_id=_get_secret("UINSAGPT_MODEL_REPO"),
+            model_url=_get_secret("UINSAGPT_MODEL_URL"),
+        )
         status = engine.get_status()
 
         with st.container(key="sidebar_status_card"):

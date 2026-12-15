@@ -77,8 +77,9 @@ uinsagpt/
    .\.venv\Scripts\Activate.ps1
    pip install -r requirements.txt
    ```
-2. **Pasang bobot model hasil Colab V14** *(bobot `.safetensors` tidak disertakan di GitHub karena melebihi batas 100 MB)*:
-   - Latih via `notebooks/finetuning_indoT5_UINSAGPT_v14.ipynb` di Google Colab (GPU T4/A100) lalu ekstrak 6 file model dari `uinsagpt_model_v14.zip` ke `models/uinsagpt_model/`.
+2. **Pasang bobot model hasil Colab V14** *(bobot `.safetensors` tidak disertakan di GitHub commit karena melebihi batas 100 MB)*:
+   - **Lokal:** Latih via `notebooks/finetuning_indoT5_UINSAGPT_v14.ipynb` di Google Colab (GPU T4/A100) lalu ekstrak file model dari `uinsagpt_model_v14.zip` ke `models/uinsagpt_model/`.
+   - **Streamlit Community Cloud (Otomatis):** Unggah `uinsagpt_model_v14.zip` ke **GitHub Releases** dengan tag `v14-model` (URL default otomatis diunduh ke `/tmp` dengan `low_cpu_mem_usage=True`; tambahkan `UINSAGPT_LOW_MEM = "1"` di Secrets bila butuh mode hemat RAM `bfloat16`), **atau** unggah model ke Hugging Face Hub lalu isi `UINSAGPT_MODEL_REPO = "<user>/<repo>"` (atau `UINSAGPT_MODEL_URL = "https://..."`) pada menu **Settings → Secrets** Streamlit Cloud.
    - *(Opsional)* Tanpa bobot pun aplikasi tetap bisa dibuka dalam **Mock Mode**.
 3. **Bangun ulang indeks RAG (bila dokumen `data/raw/` diubah):**
    ```powershell

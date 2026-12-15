@@ -15,6 +15,7 @@ from src.rag_engine import (
     _answer_ukt_query,
     _clean_generated_answer,
     _enrich_followup_query,
+    _extract_model_zip,
     _focus_context_for_query,
     _format_complete_structured_list,
     _is_grounded_in_context,
@@ -346,6 +347,29 @@ def run_all_tests() -> None:
         ans_p = _format_complete_structured_list(q_pmb, [pmb_jalur_chunk])
         assert ans_p is not None and "SNBP" in ans_p and "UM-PTKIN" in ans_p and "Mandiri Prestasi" in ans_p, f"{q_pmb} -> {ans_p}"
     assert _format_complete_structured_list("syarat daftar ulang PMB uinsa", [pmb_jalur_chunk]) is None
+
+    # 16. Ekstraksi arsip ZIP model cloud (zip bersarang & proteksi Zip-Slip)
+    import tempfile
+    import zipfile
+    with tempfile.TemporaryDirectory() as td:
+        td_path = Path(td)
+        nested_zip = td_path / "nested.zip"
+        with zipfile.ZipFile(nested_zip, "w") as zf:
+            zf.writestr("uinsagpt_model_v14/config.json", '{"model_type":"t5"}')
+            zf.writestr("uinsagpt_model_v14/model.safetensors", b"dummy")
+            zf.writestr("uinsagpt_model_v14/ignored.exe", b"nope")
+        out_dir = _extract_model_zip(nested_zip, td_path / "out")
+        assert (out_dir / "config.json").is_file() and (out_dir / "model.safetensors").is_file()
+        assert not (out_dir / "ignored.exe").exists()
+
+        evil_zip = td_path / "evil.zip"
+        with zipfile.ZipFile(evil_zip, "w") as zf:
+            zf.writestr("../escape.json", "{}")
+        try:
+            _extract_model_zip(evil_zip, td_path / "out_evil")
+            raise AssertionError("Zip-Slip seharusnya ditolak!")
+        except ValueError:
+            pass
 
 
 

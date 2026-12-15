@@ -6,6 +6,10 @@ import json
 import logging
 import os
 import re
+import shutil
+import tempfile
+import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +32,67 @@ DEFAULT_MODEL_DIR = PROJECT_ROOT / "models" / "uinsagpt_model"
 DEFAULT_VECTORSTORE_DIR = PROJECT_ROOT / "vectorstore"
 DEFAULT_RAW_DIR = PROJECT_ROOT / "data" / "raw"
 DEFAULT_EMBEDDING_MODEL = "intfloat/multilingual-e5-small"
+DEFAULT_MODEL_URL = (
+    "https://github.com/Ramandika-Wibowo/UINSAgpt-ZanDiBreng/"
+    "releases/download/v14-model/uinsagpt_model_v14.zip"
+)
+_MODEL_ALLOWED_EXTS = {".json", ".safetensors", ".bin", ".model", ".txt", ".spm"}
+
+
+def _is_writable_dir(path: Path) -> bool:
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        probe = path / ".write_test"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+        return True
+    except OSError:
+        return False
+
+
+def _extract_model_zip(zip_path: Path, target_dir: Path) -> Path:
+    """Mengekstrak file model dari arsip ZIP secara aman (tahan Zip-Slip & mendukung zip datar/bersarang)."""
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target_resolved = target_dir.resolve()
+    extracted = 0
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            member_path = Path(info.filename)
+            if member_path.is_absolute() or ".." in member_path.parts:
+                raise ValueError(f"Path arsip tidak aman: {info.filename}")
+            fname = member_path.name
+            if not fname or fname.startswith(".") or Path(fname).suffix.lower() not in _MODEL_ALLOWED_EXTS:
+                continue
+            dest = (target_dir / fname).resolve()
+            if dest.parent != target_resolved:
+                raise ValueError(f"Target ekstraksi di luar direktori model: {fname}")
+            with zf.open(info, "r") as src, dest.open("wb") as dst:
+                shutil.copyfileobj(src, dst, length=1024 * 1024)
+            extracted += 1
+    if extracted == 0 or not _has_finetuned_model(target_dir):
+        raise ValueError("Arsip ZIP tidak berisi config.json dan bobot model IndoT5 yang valid.")
+    return target_dir
+
+
+def _download_model_zip(url: str, preferred_dir: Path) -> Path:
+    """Mengunduh dan mengekstrak bobot model ZIP dari URL HTTPS (mis. GitHub Release) ke direktori tulis-aman."""
+    if not url.startswith("https://"):
+        raise ValueError("URL unduhan model wajib menggunakan protokol HTTPS.")
+    # Hindari menulis ke mount read-only seperti /mount/src di Streamlit Community Cloud
+    cache_dir = preferred_dir if _is_writable_dir(preferred_dir) else Path(tempfile.gettempdir()) / "uinsagpt_model_v14"
+    if _has_finetuned_model(cache_dir):
+        return cache_dir
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    tmp_zip = cache_dir / "_download_model.zip"
+    req = urllib.request.Request(url, headers={"User-Agent": "UinsaGPT/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=180) as resp, tmp_zip.open("wb") as out_f:
+            shutil.copyfileobj(resp, out_f, length=1024 * 1024)
+        return _extract_model_zip(tmp_zip, cache_dir)
+    finally:
+        tmp_zip.unlink(missing_ok=True)
 
 
 def _has_finetuned_model(model_dir: Path) -> bool:
@@ -1437,8 +1502,12 @@ class UinsaGPTEngine:
         rrf_k: int = 5,
         chunk_size: int = 250,
         chunk_overlap: int = 50,
+        model_repo_id: str | None = None,
+        model_url: str | None = None,
     ) -> None:
         self.model_dir = Path(model_dir)
+        self.model_repo_id = (model_repo_id or os.environ.get("UINSAGPT_MODEL_REPO") or "").strip() or None
+        self.model_url = (model_url or os.environ.get("UINSAGPT_MODEL_URL") or "").strip() or None
         self.vectorstore_dir = Path(vectorstore_dir)
         self.raw_dir = Path(raw_dir)
         self.embedding_model_name = embedding_model_name
@@ -1465,21 +1534,52 @@ class UinsaGPTEngine:
         self._load_generator(force_mock=force_mock)
         self._load_retriever()
 
+    def _resolve_model_source(self) -> tuple[str | None, str]:
+        """Menentukan sumber bobot model: lokal -> cache /tmp -> HF Hub Repo -> unduh ZIP GitHub Release."""
+        if _has_finetuned_model(self.model_dir):
+            return str(self.model_dir), ""
+        tmp_cache = Path(tempfile.gettempdir()) / "uinsagpt_model_v14"
+        if _has_finetuned_model(tmp_cache):
+            return str(tmp_cache), ""
+
+        is_offline = (
+            os.environ.get("HF_HUB_OFFLINE", "").lower() in ("1", "true")
+            or os.environ.get("TRANSFORMERS_OFFLINE", "").lower() in ("1", "true")
+        )
+        if is_offline:
+            return None, (
+                f"Bobot model belum ditemukan di '{self.model_dir}' (mode offline aktif). "
+                "Menggunakan Mock Mode otomatis."
+            )
+
+        if self.model_repo_id:
+            return self.model_repo_id, ""
+
+        download_url = self.model_url or DEFAULT_MODEL_URL
+        try:
+            logger.info("Mengunduh bobot Fine-Tuned IndoT5 V14 dari %s ...", download_url)
+            extracted_dir = _download_model_zip(download_url, self.model_dir)
+            return str(extracted_dir), ""
+        except Exception as exc:
+            return None, (
+                f"Bobot model belum tersedia secara lokal di '{self.model_dir}' dan unduhan otomatis gagal ({exc}). "
+                "Pastikan rilis model (v14-model) sudah diunggah atau atur UINSAGPT_MODEL_REPO / UINSAGPT_MODEL_URL "
+                "di Streamlit Secrets. Menggunakan Mock Mode otomatis."
+            )
+
     def _load_generator(self, force_mock: bool) -> None:
-        """Memuat model fine-tuned IndoT5 atau fallback otomatis ke Mock Mode."""
+        """Memuat model fine-tuned IndoT5 (lokal, HF Hub, atau unduhan Release) atau fallback ke Mock Mode."""
         if force_mock:
             self.is_mock_mode = True
             self.device = "mock"
             self.model_status_reason = "Mock Mode diaktifkan secara manual."
             return
 
-        if not _has_finetuned_model(self.model_dir):
+        model_source, fail_reason = self._resolve_model_source()
+        if not model_source:
             self.is_mock_mode = True
             self.device = "mock"
-            self.model_status_reason = (
-                f"Bobot model belum ditemukan di '{self.model_dir}'. "
-                "Menggunakan Mock Mode otomatis."
-            )
+            self.model_status_reason = fail_reason
             logger.warning(self.model_status_reason)
             return
 
@@ -1488,19 +1588,35 @@ class UinsaGPTEngine:
             from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
             self._torch = torch
-            self.tokenizer = AutoTokenizer.from_pretrained(str(self.model_dir))
+            self.tokenizer = AutoTokenizer.from_pretrained(model_source)
             # Tekan token sentinel pra-latihan T5 (<extra_id_0..99>) agar kata pertama jawaban tidak terpotong
             self._extra_token_ids = [
                 tid
                 for tid in (self.tokenizer.convert_tokens_to_ids(f"<extra_id_{i}>") for i in range(100))
                 if tid is not None and tid != self.tokenizer.unk_token_id
             ]
-            self.model = AutoModelForSeq2SeqLM.from_pretrained(str(self.model_dir))
+            # Secara default muat FP32 pada CPU (3x lebih cepat daripada emulasi BF16 di CPU x86 biasa);
+            # aktifkan UINSAGPT_LOW_MEM=1 di Secrets/env untuk mode hemat RAM BF16 (~475 MB).
+            use_low_mem = (
+                not torch.cuda.is_available()
+                and os.environ.get("UINSAGPT_LOW_MEM", "").lower() in ("1", "true")
+            )
+            load_kwargs: dict[str, Any] = {
+                "low_cpu_mem_usage": True,
+                "dtype": torch.bfloat16 if use_low_mem else torch.float32,
+            }
+            try:
+                self.model = AutoModelForSeq2SeqLM.from_pretrained(model_source, **load_kwargs)
+            except TypeError:
+                if "dtype" in load_kwargs:
+                    load_kwargs["torch_dtype"] = load_kwargs.pop("dtype")
+                self.model = AutoModelForSeq2SeqLM.from_pretrained(model_source, **load_kwargs)
             self.device = "cuda" if torch.cuda.is_available() else "cpu"
             self.model.to(self.device)
             self.model.eval()
             self.is_mock_mode = False
-            self.model_status_reason = f"Model Fine-Tuned IndoT5-base aktif ({self.device.upper()})."
+            prec = "BF16" if use_low_mem else "FP32"
+            self.model_status_reason = f"Model Fine-Tuned IndoT5-base aktif ({self.device.upper()} · {prec})."
             logger.info(self.model_status_reason)
         except Exception as exc:
             self.is_mock_mode = True
