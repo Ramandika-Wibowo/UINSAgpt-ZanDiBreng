@@ -11,6 +11,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from src.rag_engine import (
     _answer_accreditation_query,
     _answer_leadership_query,
+    _answer_prodi_overview_query,
     _clean_generated_answer,
     _enrich_followup_query,
     _focus_context_for_query,
@@ -245,6 +246,34 @@ def run_all_tests() -> None:
     assert r_pus[0]["source"].startswith("02_") and r_pus[0]["chunk_index"] == 3, r_pus
     # Mock Mode wajib menolak prodi fiktif (sebelumnya melewati _is_grounded_in_context)
     assert eng_lite.ask("akreditasi teknik mesin uinsa", top_k=2)["answer"] == NO_INFO_RESPONSE
+
+    # 13. Ringkasan 1 prodi spesifik ('prodi sistem informasi uinsa', 'apa itu prodi matematika/teknik lingkungan')
+    prodi_chunks = [
+        {"text": "7. Program Studi, Kaprodi, dan Sekprodi Fakultas Sains dan Teknologi (FST)\n(Unit: FST; Topik: Program_Studi)\n"
+                 "- S1 Sistem Informasi - Kaprodi: Mujib Ridwan, S.Kom., M.T.; Sekprodi: Khalid, M.Kom.\n"
+                 "- S1 Matematika - Kaprodi: Putroue Keumala Intan, M.Si.; Sekprodi: Nurissaidah Ulinnuha, M.Kom.\n"
+                 "- S1 Teknik Lingkungan - Kaprodi: Dr. Rhenny Ratnawati, S.T., M.T.; Sekprodi: Ir. Sulistiya Nengse, S.T., M.T."},
+        {"text": "2. Gelar Akademik dan Profil Lulusan FST\n(Unit: FST; Topik: Gelar_Profil_Lulusan)\n"
+                 "- S1 Sistem Informasi - Gelar: S.Kom.; Profil Lulusan: ahli IT GRC dan analis sistem.\n"
+                 "- S1 Matematika - Gelar: S.Si.; Profil Lulusan: ahli matematika terapan dan komputasi.\n"
+                 "- S1 Teknik Lingkungan - Gelar: S.T.; Profil Lulusan: konsultan pengelolaan lingkungan."},
+        {"text": "1. Akreditasi FST\n(Unit: FST; Topik: Akreditasi)\n"
+                 "- S1 Sistem Informasi (FST) - Akreditasi: Baik Sekali (LAM Infokom).\n"
+                 "- S1 Matematika (FST) - Akreditasi: Unggul.\n"
+                 "- S1 Teknik Lingkungan (FST) - Akreditasi: Unggul."},
+    ]
+    ans_si, _ = _answer_prodi_overview_query("prodi sistem informasi uinsa", prodi_chunks)
+    assert "Mujib Ridwan" in ans_si and "S.Kom." in ans_si and "Baik Sekali" in ans_si, ans_si
+    ans_mat, _ = _answer_prodi_overview_query("Apa itu prodi matematika uinsa", prodi_chunks)
+    assert "Putroue Keumala Intan" in ans_mat and "matematika terapan" in ans_mat and "Unggul" in ans_mat, ans_mat
+    ans_tl, _ = _answer_prodi_overview_query("apa itu prodi teknik lingkungan uinsa", prodi_chunks)
+    assert "Rhenny Ratnawati" in ans_tl and "pengelolaan lingkungan" in ans_tl and "Mujib Ridwan" not in ans_tl, ans_tl
+    assert _answer_prodi_overview_query("apa itu prodi teknik mesin uinsa", prodi_chunks)[0] == NO_INFO_RESPONSE
+    assert _answer_prodi_overview_query("prodi di kampus 2 uinsa", prodi_chunks) is None
+    assert _answer_prodi_overview_query("prodi fst", prodi_chunks) is None
+    # _format_complete_structured_list tidak boleh mencetak daftar semua prodi FST untuk kueri 1 prodi spesifik
+    assert _format_complete_structured_list("apa itu prodi teknik lingkungan uinsa", [prodi_chunks[0]]) is None
+    assert _format_complete_structured_list("prodi fst", [prodi_chunks[0]]) is not None
 
 
 

@@ -845,8 +845,17 @@ def _format_complete_structured_list(
             )
 
     # 3. Daftar lengkap Program Studi suatu fakultas ('daftar prodi ...', 'prodi fst', 'apa saja prodi ...')
+    #    Wajib menyebut fakultas atau kata jamak agar kueri 1 prodi spesifik ('apa itu prodi teknik lingkungan') tidak mencetak semua prodi FST
+    has_fac_or_plural = bool(
+        re.search(
+            r"\b(?:fst|saintek|sains\s+dan\s+teknologi|febi|fsh|ftk|ftik|tarbiyah|fuf|ushuluddin|"
+            r"fdk|dakwah|fpk|fisip|fahum|fah|adab|kedokteran|pascasarjana|apa\s+saja|daftar|semua|seluruh|sebutkan)\b",
+            q_low,
+        )
+    )
     is_fac_prodi_list = (
         bool(re.search(r"\b(?:prodi|program\s+studi|jurusan)\b", q_low))
+        and has_fac_or_plural
         and not re.search(
             r"\b(?:kaprodi|ketua\s+pro|sekprodi|sekretaris\s+pro|dosen|gelar|profil\s+lulusan|"
             r"akreditasi|sejarah|berdiri|beridi|tanggal\s+lahir|ukt|biaya|kalab|lab)\b",
@@ -1141,6 +1150,102 @@ def _answer_accreditation_query(
                 return f"Daftar status akreditasi resmi program studi **{fac_code}** UINSA Surabaya:\n\n{bullets}", used_c
 
     return None
+
+
+def _answer_prodi_overview_query(
+    question: str,
+    chunks: list[dict[str, Any]],
+) -> tuple[str, list[dict[str, Any]]] | None:
+    """Ringkasan profil 1 program studi spesifik ('prodi sistem informasi uinsa', 'apa itu prodi matematika uinsa').
+
+    Menggabungkan fakta terverifikasi dari 3 dokumen resmi (Kaprodi/Sekprodi Doc 04, Gelar & Profil Lulusan Doc 11,
+    dan Status Akreditasi Doc 12) agar kueri prodi tunggal tidak tertukar SIAKAD/PUSTIPD, Pascasarjana, atau daftar penuh fakultas.
+    """
+    q_low = question.lower().strip()
+    if not re.search(r"\b(?:prodi|program\s+studi|jurusan)\b", q_low):
+        return None
+    if _EXTERNAL_CAMPUS_RE.search(q_low) or re.search(
+        r"\b(?:kaprodi|ketua\s+pro|sekprodi|sekretaris\s+pro|dosen|pengajar|gelar|profil\s+lulusan|"
+        r"akreditasi|sejarah|berdiri|beridi|tanggal\s+lahir|ukt|biaya|tarif|beasiswa|kalab|lab|"
+        r"daftar|apa\s+saja|semua|seluruh|sebutkan|kuota|daya\s+tampung)\b",
+        q_low,
+    ):
+        return None
+    # Jangan tangani kueri tingkat fakultas (mis. 'prodi fst', 'prodi di fakultas sains dan teknologi')
+    if re.search(
+        r"\b(?:fakultas|fst|saintek|febi|fsh|ftk|ftik|fuf|fdk|fpk|fisip|fahum|fah|fk|pascasarjana)\b",
+        q_low,
+    ):
+        return None
+
+    q_toks = set(tokenize_for_bm25(question)) - {
+        "prodi", "program", "studi", "jurusan", "uinsa", "surabaya", "apa", "itu", "tentang",
+        "jelaskan", "info", "informasi", "s1", "s2", "s3", "magister", "doktor",
+    }
+    if "sistem" in q_low and "informasi" in q_low:
+        q_toks.add("informasi")
+    if not q_toks:
+        return None
+
+    jenjang_req = re.findall(r"\b(s1|s2|s3|magister|doktor)\b", q_low)
+
+    def _match_prodi_bullet(topic_kw: str, sep: str) -> tuple[str, str, dict[str, Any]] | None:
+        best: tuple[int, str, str, dict[str, Any]] | None = None
+        for c in chunks:
+            if topic_kw not in c["text"]:
+                continue
+            for raw_ln in c["text"].splitlines():
+                s = raw_ln.strip()
+                if not (s.startswith(("-", "*")) and sep in s):
+                    continue
+                left, right = s.lstrip("-* ").split(sep, 1)
+                left_s = left.strip()
+                if not re.match(r"^(?:S1|S2|S3|Profesi)\b", left_s):
+                    continue
+                if jenjang_req and not any(re.search(rf"\b{j}\b", left_s.lower()) for j in jenjang_req):
+                    continue
+                prodi_clean = re.sub(r"\([^)]*\)\s*$", "", left_s).strip()
+                ptoks = set(tokenize_for_bm25(prodi_clean))
+                if q_toks <= ptoks:
+                    # Utamakan kecocokan paling tepat (selisih token paling kecil, mis. 'Matematika' bukan 'Pendidikan Matematika')
+                    score = 100 - len(ptoks - q_toks)
+                    if best is None or score > best[0]:
+                        best = (score, left_s, right.strip(), c)
+        return (best[1], best[2], best[3]) if best else None
+
+    m_prog = _match_prodi_bullet("Topik: Program_Studi", " - ")
+    m_gel = _match_prodi_bullet("Topik: Gelar_Profil_Lulusan", " - ")
+    m_acc = _match_prodi_bullet("Topik: Akreditasi", " - Akreditasi:")
+
+    if not (m_prog or m_gel or m_acc):
+        # Jika menanyakan nama prodi fiktif (mis. 'apa itu prodi teknik mesin uinsa'), tolak langsung agar
+        # tidak tersesat ke riwayat kuliah dosen di kampus lain (Doc 13) atau chunk tidak relevan.
+        general_prodi_words = {
+            "kampus", "baru", "terbaru", "unggulan", "terbaik", "favorit", "jumlah", "total",
+            "berapa", "syarat", "cara", "jalur", "masuk", "pmb", "sks", "kurikulum", "mbkm",
+            "kkn", "wisuda", "yudisium", "cuti", "ketentuan", "pindah", "lintas", "online",
+        }
+        if not (q_toks & general_prodi_words):
+            return NO_INFO_RESPONSE, []
+        return None
+
+    title_prodi = (m_prog or m_acc or m_gel)[0]
+    parts: list[str] = []
+    used: list[dict[str, Any]] = []
+    if m_prog:
+        hdr = re.sub(r"^\d+\.\s+", "", m_prog[2]["text"].splitlines()[0].strip())
+        parts.append(f"- **Fakultas & Pimpinan Prodi ({hdr}):** {m_prog[1]}")
+        used.append(m_prog[2])
+    if m_gel:
+        parts.append(f"- **Gelar & Fokus Bidang / Profil Lulusan:** {m_gel[1]}")
+        if m_gel[2] not in used:
+            used.append(m_gel[2])
+    if m_acc:
+        parts.append(f"- **Akreditasi Resmi:** {m_acc[1]}")
+        if m_acc[2] not in used:
+            used.append(m_acc[2])
+
+    return f"Informasi resmi **{title_prodi}** di UINSA Surabaya:\n\n" + "\n".join(parts), used
 
 
 class UinsaGPTEngine:
@@ -1442,26 +1547,6 @@ class UinsaGPTEngine:
             if is_prodi_role_query
             else set()
         )
-        is_prodi_list_query = (
-            bool(re.search(r"\b(?:prodi|program\s+studi|jurusan)\b", cleaned_query, re.IGNORECASE))
-            or (_has_anchor_entity(cleaned_query) and len(cleaned_query.split()) <= 4)
-        ) and not (
-            is_lecturer_query
-            or is_kalab_query
-            or is_person_profile_query
-            or is_degree_query
-            or is_accred_query
-            or is_prodi_role_query
-            or re.search(r"\b(?:dekan|dekanat|wadek|wakil\s+dekan|berdiri|beridi|tanggal\s+lahir|tahun\s+berdiri|sejarah|ukt|biaya)\b", cleaned_query, re.IGNORECASE)
-        )
-        is_univ_grad_profile = bool(
-            re.search(r"\b(?:profil\s+lulusan|twin\s+towers|smart|pious|honorable|ulul\s+albab)\b", cleaned_query, re.IGNORECASE)
-        ) and not _has_anchor_entity(cleaned_query) and not re.search(
-            r"\b(?:sistem\s+informasi|teknik\s+(?:lingkungan|sipil)|arsitektur|biologi|matematika|kelautan|gizi|psikologi|sosiologi|politik|komunikasi|hukum|akuntansi|manajemen|ekonomi|sastra|pai|pba|pbi)\b",
-            cleaned_query,
-            re.IGNORECASE,
-        )
-
         # Identifikasi unit fakultas eksplisit pada kueri agar Topik: Program_Studi fakultas target langsung #1
         queried_fac_units = [
             unit_code
@@ -1479,6 +1564,49 @@ class UinsaGPTEngine:
             )
             if re.search(pat, cleaned_query, re.IGNORECASE)
         ]
+        is_single_prodi_query = (
+            bool(re.search(r"\b(?:prodi|program\s+studi|jurusan)\b", cleaned_query, re.IGNORECASE))
+            and not queried_fac_units
+            and not re.search(r"\b(?:apa\s+saja|daftar|semua|seluruh|sebutkan)\b", cleaned_query, re.IGNORECASE)
+            and not (
+                is_lecturer_query or is_kalab_query or is_person_profile_query
+                or is_accred_query or is_prodi_role_query or is_unit_head_query
+            )
+        )
+        single_prodi_toks = (
+            {
+                t for t in q_tokens
+                if not t.isdigit()
+                and t not in _GENERIC_Q_TOKENS
+                and t not in {"prodi", "program", "studi", "jurusan", "fakultas", "uinsa", "surabaya", "s1", "s2", "s3"}
+            }
+            if is_single_prodi_query
+            else set()
+        )
+        is_prodi_list_query = (
+            (
+                bool(re.search(r"\b(?:prodi|program\s+studi|jurusan)\b", cleaned_query, re.IGNORECASE))
+                and not single_prodi_toks
+            )
+            or (_has_anchor_entity(cleaned_query) and len(cleaned_query.split()) <= 4)
+        ) and not (
+            is_lecturer_query
+            or is_kalab_query
+            or is_person_profile_query
+            or is_degree_query
+            or is_accred_query
+            or is_prodi_role_query
+            or is_unit_head_query
+            or re.search(r"\b(?:dekan|dekanat|wadek|wakil\s+dekan|berdiri|beridi|tanggal\s+lahir|tahun\s+berdiri|sejarah|ukt|biaya)\b", cleaned_query, re.IGNORECASE)
+        )
+
+        is_univ_grad_profile = bool(
+            re.search(r"\b(?:profil\s+lulusan|twin\s+towers|smart|pious|honorable|ulul\s+albab)\b", cleaned_query, re.IGNORECASE)
+        ) and not _has_anchor_entity(cleaned_query) and not re.search(
+            r"\b(?:sistem\s+informasi|teknik\s+(?:lingkungan|sipil)|arsitektur|biologi|matematika|kelautan|gizi|psikologi|sosiologi|politik|komunikasi|hukum|akuntansi|manajemen|ekonomi|sastra|pai|pba|pbi)\b",
+            cleaned_query,
+            re.IGNORECASE,
+        )
 
         fused: list[tuple[int, float]] = []
         for idx in candidate_ids:
@@ -1536,8 +1664,16 @@ class UinsaGPTEngine:
             if not is_history_or_past_year and "16_riwayat_pimpinan" in self.chunks[idx]["source"]:
                 # Jangan biarkan chunk riwayat periode lama membajak kueri pimpinan aktif 2026-2030
                 rrf_score *= 0.10
-            if not is_degree_query and "Topik: Gelar_Profil_Lulusan" in ch_txt:
+            if not is_degree_query and not single_prodi_toks and "Topik: Gelar_Profil_Lulusan" in ch_txt:
                 rrf_score *= 0.35
+            if single_prodi_toks:
+                ch_low = ch_txt.lower()
+                if ("Topik: Gelar_Profil_Lulusan" in ch_txt or "Topik: Program_Studi" in ch_txt) and all(
+                    re.search(rf"\b{re.escape(t)}\b", ch_low) for t in single_prodi_toks
+                ):
+                    rrf_score *= 2.30
+                elif "Topik: Layanan_IT_PUSTIPD" in ch_txt or "Topik: Layanan_Digital" in ch_txt or "Topik: Beasiswa" in ch_txt:
+                    rrf_score *= 0.15
             if not is_accred_query and "Topik: Akreditasi" in ch_txt:
                 rrf_score *= 0.60
             elif is_accred_query and "Topik: Akreditasi" in ch_txt:
@@ -1761,6 +1897,14 @@ class UinsaGPTEngine:
             return {
                 "answer": accred[0],
                 "sources": [{**c, "rrf_score": 0.0} for c in accred[1]],
+                "is_mock_mode": self.is_mock_mode,
+                "retriever_mode": self.retriever_mode,
+            }
+        prodi_info = _answer_prodi_overview_query(retrieval_query, self.chunks)
+        if prodi_info is not None:
+            return {
+                "answer": prodi_info[0],
+                "sources": [{**c, "rrf_score": 0.0} for c in prodi_info[1]],
                 "is_mock_mode": self.is_mock_mode,
                 "retriever_mode": self.retriever_mode,
             }
