@@ -12,6 +12,7 @@ from src.rag_engine import (
     _answer_accreditation_query,
     _answer_leadership_query,
     _answer_prodi_overview_query,
+    _answer_uinsa_profile_query,
     _answer_ukt_query,
     _clean_generated_answer,
     _enrich_followup_query,
@@ -370,6 +371,23 @@ def run_all_tests() -> None:
             raise AssertionError("Zip-Slip seharusnya ditolak!")
         except ValueError:
             pass
+
+    # 17. 5 kueri profil inti (kepanjangan/typo kapampangan, tokoh Sunan Ampel, daftar fakultas, Twin Towers, kelebihan UINSA)
+    import json
+    real_chunks = json.loads((PROJECT_ROOT / "vectorstore" / "chunks.json").read_text(encoding="utf-8"))
+    ans1, _ = _answer_uinsa_profile_query("apa Kapampangan dari uinsa", real_chunks)
+    assert "Universitas Islam Negeri Sunan Ampel" in ans1, ans1
+    ans3, _ = _answer_uinsa_profile_query("siapa nama tokoh yang menjadi inspirasi nama uinsa", real_chunks)
+    assert "Sunan Ampel" in ans3 and "Wali Songo" in ans3, ans3
+    ans4, _ = _answer_uinsa_profile_query("apa saja fakultas yang ada di uinsa", real_chunks)
+    assert "10 Fakultas" in ans4 and "Fakultas Sains dan Teknologi" in ans4 and "Fakultas Kedokteran" in ans4 and "Pascasarjana" in ans4, ans4
+    ans6, _ = _answer_uinsa_profile_query("konsep integrasi twin towers adalah", real_chunks)
+    assert "Integrated Twin-Towers" in ans6 and "Islamisasi nalar" in ans6, ans6
+    ans10, _ = _answer_uinsa_profile_query("kelebihan uinsa dibanding universitas lain", real_chunks)
+    assert "Unggul" in ans10 and "Twin-Towers" in ans10 and "IPI / SPI" in ans10, ans10
+    # Guard: kueri dekanat/prodi/fakultas tertentu tidak boleh dibajak handler daftar seluruh fakultas
+    assert _answer_uinsa_profile_query("siapa dekan fakultas sains dan teknologi", real_chunks) is None
+    assert _answer_uinsa_profile_query("apa saja prodi fakultas sains dan teknologi", real_chunks) is None
 
 
 

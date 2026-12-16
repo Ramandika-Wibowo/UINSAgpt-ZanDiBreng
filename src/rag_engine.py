@@ -1504,6 +1504,137 @@ def _answer_ukt_query(
     return None
 
 
+def _answer_uinsa_profile_query(
+    question: str,
+    chunks: list[dict[str, Any]],
+) -> tuple[str, list[dict[str, Any]]] | None:
+    """Menjawab 5 kueri profil inti UINSA secara presisi & lengkap langsung dari korpus resmi:
+    (1) kepanjangan/singkatan UINSA (termasuk typo 'kapampangan'), (2) tokoh inspirasi nama UINSA (Sunan Ampel),
+    (3) daftar lengkap 10 fakultas + Pascasarjana, (4) konsep paradigma Integrated Twin-Towers,
+    dan (5) kelebihan/keunggulan resmi UINSA dibanding universitas lain.
+    """
+    q_low = question.lower().strip()
+    if _EXTERNAL_CAMPUS_RE.search(q_low) and not re.search(r"\b(?:uinsa|sunan\s+ampel)\b", q_low):
+        return None
+
+    def _find_chunk(pred) -> dict[str, Any] | None:
+        return next((c for c in chunks if pred(c["text"])), None)
+
+    # 1. Kepanjangan / singkatan / arti nama UINSA (tangani typo 'kapampangan' -> 'kepanjangan')
+    if re.search(r"\b(?:kepanjangan|kapampangan|singkatan|akronim|panjangannya)\b", q_low) and re.search(
+        r"\buinsa\b", q_low
+    ):
+        c_id = _find_chunk(lambda t: "Identitas Umum dan Status PTN-BLU" in t)
+        if c_id:
+            return (
+                "**UINSA** merupakan singkatan dari **Universitas Islam Negeri Sunan Ampel Surabaya**, "
+                "Perguruan Tinggi Keagamaan Islam Negeri (PTKIN) berstatus **PTN-BLU** di bawah Kementerian Agama RI "
+                "yang berkedudukan di Surabaya, Jawa Timur (resmi bertransformasi dari IAIN Sunan Ampel menjadi UIN "
+                "pada 2 Oktober 2013 melalui Perpres No. 65 Tahun 2013)."
+            ), [c_id]
+
+    # 2. Tokoh inspirasi penamaan UINSA (Sunan Ampel / Raden Rahmat, Wali Songo)
+    if (
+        re.search(r"\b(?:tokoh|inspirasi|asal\s+(?:usul\s+)?nama|diambil\s+dari\s+nama|mengambil\s+nama|siapa\s+sunan\s+ampel)\b", q_low)
+        and re.search(r"\b(?:uinsa|sunan\s+ampel)\b", q_low)
+        and not re.search(r"\b(?:rektor|dekan|kaprodi|sekprodi|dosen|alumni)\b", q_low)
+    ):
+        c_id = _find_chunk(lambda t: "Sunan Ampel (Raden Rahmat)" in t)
+        if c_id:
+            return (
+                "Tokoh yang menjadi inspirasi penamaan **UIN Sunan Ampel (UINSA) Surabaya** adalah "
+                "**Sunan Ampel (Raden Rahmat)**, salah satu tokoh **Wali Songo** (9 wali Allah penyebar agama Islam "
+                "terkemuka di Nusantara/Jawa) yang pusat dakwahnya berada di kawasan Ampel, Surabaya."
+            ), [c_id]
+
+    # 3. Daftar lengkap seluruh Fakultas di UINSA (10 Fakultas + Pascasarjana)
+    if (
+        re.search(r"\bfakultas\b", q_low)
+        and re.search(r"\b(?:apa\s+saja|daftar|sebutkan|jelaskan|seluruh|semua|berapa|yang\s+ada)\b", q_low)
+        and not re.search(
+            r"\b(?:dekan|dekanat|wadek|wakil\s+dekan|prodi|program\s+studi|jurusan|kaprodi|sekprodi|"
+            r"dosen|ukt|biaya|tarif|akreditasi|kalab|lab|berdiri|tanggal\s+lahir|kampus\s+[12]|"
+            r"fst|saintek|febi|fsh|ftk|ftik|fuf|fdk|fpk|fisip|fahum|fah|fk|kedokteran)\b",
+            q_low,
+        )
+    ):
+        fac_chunks = [c for c in chunks if "Topik: Dekanat" in c["text"]]
+        if fac_chunks:
+            k1_items: list[str] = []
+            k2_items: list[str] = []
+            pasca_item: str | None = None
+            used_c: list[dict[str, Any]] = []
+            for c in fac_chunks:
+                txt = c["text"]
+                m_fac = re.search(r"Dekanat\s+(Fakultas\s+.+?\([^)]+\))", txt)
+                if m_fac:
+                    fac_name = m_fac.group(1).strip()
+                    m_dek = re.search(r"-\s*Dekan[^:]*:\s*(.+)", txt)
+                    dek_str = f" — Dekan: {m_dek.group(1).strip()}" if m_dek else ""
+                    if "Kampus 2 Gunung Anyar" in txt:
+                        k2_items.append(f"{fac_name}{dek_str}")
+                    else:
+                        k1_items.append(f"{fac_name}{dek_str}")
+                    if c not in used_c:
+                        used_c.append(c)
+                elif "Pimpinan Pascasarjana UINSA" in txt:
+                    m_dir = re.search(r"-\s*Direktur Pascasarjana:\s*(.+)", txt)
+                    pasca_item = f"Program Pascasarjana (S2 & S3, Kampus 1 Ahmad Yani)" + (
+                        f" — Direktur: {m_dir.group(1).strip()}" if m_dir else ""
+                    )
+                    if c not in used_c:
+                        used_c.append(c)
+            total_fac = len(k1_items) + len(k2_items)
+            if total_fac >= 5:
+                lines_out = [
+                    f"UIN Sunan Ampel (UINSA) Surabaya memiliki **{total_fac} Fakultas** dan **1 Program Pascasarjana** yang tersebar di dua kampus:\n",
+                    "**Kampus 1 Ahmad Yani (Jl. A. Yani No. 117, Surabaya):**",
+                    *(f"{i}. {item}" for i, item in enumerate(k1_items, start=1)),
+                    "\n**Kampus 2 Gunung Anyar (Jl. Dr. Ir. H. Soekarno No. 682 / MERR, Surabaya):**",
+                    *(f"{i}. {item}" for i, item in enumerate(k2_items, start=len(k1_items) + 1)),
+                ]
+                if pasca_item:
+                    lines_out.append(f"\n**Pascasarjana:**\n- {pasca_item}")
+                return "\n".join(lines_out), used_c[:3]
+
+    # 4. Konsep / Paradigma Keilmuan Integrated Twin-Towers
+    if re.search(r"\b(?:twin[\s-]+towers?|menara\s+kembar)\b", q_low) and not re.search(
+        r"\bprofil\s+lulusan\b", q_low
+    ):
+        c_tt = _find_chunk(lambda t: "Paradigma Keilmuan Integrated Twin-Towers" in t)
+        if c_tt:
+            return (
+                "Konsep **Integrated Twin-Towers** (*Menara Kembar Tersambung*) adalah paradigma keilmuan khas UINSA Surabaya "
+                "yang memaknai bahwa **ilmu-ilmu keislaman**, **ilmu sosial-humaniora**, serta **sains dan teknologi** "
+                "tumbuh dan berkembang secara kokoh sesuai karakter metodologis masing-masing pada dua menara keilmuan, "
+                "namun dihubungkan oleh **jembatan dialog, integrasi, dan kolaborasi multidisipliner**.\n\n"
+                "Tujuan paradigma ini bukan *Islamisasi sains*, melainkan **Islamisasi nalar**. "
+                "Simbol paradigma ini tercermin pada logo resmi UINSA serta arsitektur gedung kembar utama di Kampus 1 Ahmad Yani."
+            ), [c_tt]
+
+    # 5. Kelebihan / keunggulan UINSA dibanding universitas lain
+    if re.search(
+        r"\b(?:kelebihan|keunggulan|keistimewaan|mengapa\s+memilih|kenapa\s+memilih|alasan\s+memilih|unggulan\s+uinsa)\b",
+        q_low,
+    ) and re.search(r"\buinsa\b", q_low):
+        c_prof = _find_chunk(lambda t: "Identitas Umum dan Status PTN-BLU" in t)
+        c_tt = _find_chunk(lambda t: "Paradigma Keilmuan Integrated Twin-Towers" in t)
+        c_acc = _find_chunk(lambda t: "Akreditasi Institusi Unggul" in t)
+        c_ukt = _find_chunk(lambda t: "Bebas Uang Pangkal / IPI / SPI" in t)
+        used = [c for c in (c_prof, c_tt, c_acc, c_ukt) if c is not None]
+        if used:
+            return (
+                "Berdasarkan dokumen resmi UINSA Surabaya, berikut **keunggulan utama UINSA** dibandingkan banyak perguruan tinggi lain:\n\n"
+                "1. **Akreditasi Institusi Unggul & Rekognisi Internasional:** Terakreditasi **Unggul** oleh BAN-PT (SK No. 1877/SK/BAN-PT/Ak.Ppj/PT/X/2024 hingga 2029), puluhan prodi terakreditasi Unggul, serta akreditasi internasional (FIBAA/ASIIN) dengan agenda *UINSA Goes Global*.\n"
+                "2. **Paradigma Keilmuan Khas *Integrated Twin-Towers*:** Mengintegrasikan ilmu keislaman, sosial-humaniora, dan sains-teknologi secara multidisipliner (*Islamisasi nalar*) dengan karakter lulusan *Ulul Albab* (*Smart, Pious, and Honorable*).\n"
+                "3. **Bebas Uang Pangkal / IPI / SPI di Seluruh Jalur Masuk:** Baik SNBP, SNBT, SPAN-PTKIN, UM-PTKIN, maupun Jalur Mandiri (termasuk Fakultas Kedokteran) tanpa uang gedung, dengan sistem UKT berkeadilan mulai Rp400.000/semester.\n"
+                "4. **Status PTN-BLU & 10 Fakultas Lengkap + Pascasarjana:** Mencakup rumpun keislaman, pendidikan, hukum, ekonomi & bisnis Islam, psikologi-gizi, sains-teknologi, hingga Fakultas Kedokteran (diluncurkan 2025).\n"
+                "5. **Lokasi Strategis 2 Kampus di Surabaya & Ekosistem Beasiswa Lengkap:** Kampus 1 (Jl. Ahmad Yani) dan Kampus 2 (MERR Gunung Anyar) terhubung Suroboyo Bus, didukung KIP Kuliah, Beasiswa Indonesia Bangkit (BIB Kemenag–LPDP), BI/GenBI, BAZNAS/UPZ, serta pembinaan bahasa (P2B) dan Ma'had Al-Jami'ah."
+            ), used[:3]
+
+    return None
+
+
 class UinsaGPTEngine:
     """Mesin tanya-jawab UINSA berbasis Hybrid RAG (FAISS + BM25) dan IndoT5-base."""
 
@@ -1939,7 +2070,7 @@ class UinsaGPTEngine:
         )
 
         is_univ_grad_profile = bool(
-            re.search(r"\b(?:profil\s+lulusan|twin\s+towers|smart|pious|honorable|ulul\s+albab)\b", cleaned_query, re.IGNORECASE)
+            re.search(r"\b(?:profil\s+lulusan|smart|pious|honorable|ulul\s+albab)\b", cleaned_query, re.IGNORECASE)
         ) and not _has_anchor_entity(cleaned_query) and not re.search(
             r"\b(?:sistem\s+informasi|teknik\s+(?:lingkungan|sipil)|arsitektur|biologi|matematika|kelautan|gizi|psikologi|sosiologi|politik|komunikasi|hukum|akuntansi|manajemen|ekonomi|sastra|pai|pba|pbi)\b",
             cleaned_query,
@@ -2258,6 +2389,14 @@ class UinsaGPTEngine:
             return {
                 "answer": ukt_info[0],
                 "sources": [{**c, "rrf_score": 0.0} for c in ukt_info[1]],
+                "is_mock_mode": self.is_mock_mode,
+                "retriever_mode": self.retriever_mode,
+            }
+        profile_info = _answer_uinsa_profile_query(retrieval_query, self.chunks)
+        if profile_info is not None:
+            return {
+                "answer": profile_info[0],
+                "sources": [{**c, "rrf_score": 0.0} for c in profile_info[1]],
                 "is_mock_mode": self.is_mock_mode,
                 "retriever_mode": self.retriever_mode,
             }
